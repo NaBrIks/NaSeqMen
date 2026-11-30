@@ -5,7 +5,7 @@
   "nodes": {
     "interception.hub": {
       "displayName": "Interception Hub",
-      "description": "Multi-device Interception driver hub exposing up to 4 keyboard outputs and 4 mouse outputs with a shared loop-back Return / Action input.",
+      "description": "Full Interception driver hub supporting all 10 keyboard channels and 10 mouse channels with dynamic per-device ports and a shared loop-back Return / Action input.",
       "ports": {
         "return": {
           "label": "Return / Action",
@@ -31,6 +31,30 @@
           "label": "KB 4",
           "description": "Stroke events captured from keyboard channel 4."
         },
+        "kb5": {
+          "label": "KB 5",
+          "description": "Stroke events captured from keyboard channel 5."
+        },
+        "kb6": {
+          "label": "KB 6",
+          "description": "Stroke events captured from keyboard channel 6."
+        },
+        "kb7": {
+          "label": "KB 7",
+          "description": "Stroke events captured from keyboard channel 7."
+        },
+        "kb8": {
+          "label": "KB 8",
+          "description": "Stroke events captured from keyboard channel 8."
+        },
+        "kb9": {
+          "label": "KB 9",
+          "description": "Stroke events captured from keyboard channel 9."
+        },
+        "kb10": {
+          "label": "KB 10",
+          "description": "Stroke events captured from keyboard channel 10."
+        },
         "mouse1": {
           "label": "Mouse 1",
           "description": "Stroke events captured from mouse channel 1."
@@ -46,6 +70,30 @@
         "mouse4": {
           "label": "Mouse 4",
           "description": "Stroke events captured from mouse channel 4."
+        },
+        "mouse5": {
+          "label": "Mouse 5",
+          "description": "Stroke events captured from mouse channel 5."
+        },
+        "mouse6": {
+          "label": "Mouse 6",
+          "description": "Stroke events captured from mouse channel 6."
+        },
+        "mouse7": {
+          "label": "Mouse 7",
+          "description": "Stroke events captured from mouse channel 7."
+        },
+        "mouse8": {
+          "label": "Mouse 8",
+          "description": "Stroke events captured from mouse channel 8."
+        },
+        "mouse9": {
+          "label": "Mouse 9",
+          "description": "Stroke events captured from mouse channel 9."
+        },
+        "mouse10": {
+          "label": "Mouse 10",
+          "description": "Stroke events captured from mouse channel 10."
         }
       },
       "parameters": {
@@ -85,6 +133,36 @@
           "description": "Hardware ID substring, HWID#N instance selector, or explicit keyboard slot (1–10) for channel KB 4.",
           "placeholder": "HWID substring, HWID#N, or slot 1-10"
         },
+        "kb5Filter": {
+          "label": "KB 5 Filter",
+          "description": "Hardware ID substring, HWID#N instance selector, or explicit keyboard slot (1–10) for channel KB 5.",
+          "placeholder": "HWID substring, HWID#N, or slot 1-10"
+        },
+        "kb6Filter": {
+          "label": "KB 6 Filter",
+          "description": "Hardware ID substring, HWID#N instance selector, or explicit keyboard slot (1–10) for channel KB 6.",
+          "placeholder": "HWID substring, HWID#N, or slot 1-10"
+        },
+        "kb7Filter": {
+          "label": "KB 7 Filter",
+          "description": "Hardware ID substring, HWID#N instance selector, or explicit keyboard slot (1–10) for channel KB 7.",
+          "placeholder": "HWID substring, HWID#N, or slot 1-10"
+        },
+        "kb8Filter": {
+          "label": "KB 8 Filter",
+          "description": "Hardware ID substring, HWID#N instance selector, or explicit keyboard slot (1–10) for channel KB 8.",
+          "placeholder": "HWID substring, HWID#N, or slot 1-10"
+        },
+        "kb9Filter": {
+          "label": "KB 9 Filter",
+          "description": "Hardware ID substring, HWID#N instance selector, or explicit keyboard slot (1–10) for channel KB 9.",
+          "placeholder": "HWID substring, HWID#N, or slot 1-10"
+        },
+        "kb10Filter": {
+          "label": "KB 10 Filter",
+          "description": "Hardware ID substring, HWID#N instance selector, or explicit keyboard slot (1–10) for channel KB 10.",
+          "placeholder": "HWID substring, HWID#N, or slot 1-10"
+        },
         "mouse1Filter": {
           "label": "Mouse 1 Filter",
           "description": "Hardware ID substring, HWID#N instance selector, or explicit mouse slot (11–20) for channel Mouse 1.",
@@ -103,6 +181,36 @@
         "mouse4Filter": {
           "label": "Mouse 4 Filter",
           "description": "Hardware ID substring, HWID#N instance selector, or explicit mouse slot (11–20) for channel Mouse 4.",
+          "placeholder": "HWID substring, HWID#N, or slot 11-20"
+        },
+        "mouse5Filter": {
+          "label": "Mouse 5 Filter",
+          "description": "Hardware ID substring, HWID#N instance selector, or explicit mouse slot (11–20) for channel Mouse 5.",
+          "placeholder": "HWID substring, HWID#N, or slot 11-20"
+        },
+        "mouse6Filter": {
+          "label": "Mouse 6 Filter",
+          "description": "Hardware ID substring, HWID#N instance selector, or explicit mouse slot (11–20) for channel Mouse 6.",
+          "placeholder": "HWID substring, HWID#N, or slot 11-20"
+        },
+        "mouse7Filter": {
+          "label": "Mouse 7 Filter",
+          "description": "Hardware ID substring, HWID#N instance selector, or explicit mouse slot (11–20) for channel Mouse 7.",
+          "placeholder": "HWID substring, HWID#N, or slot 11-20"
+        },
+        "mouse8Filter": {
+          "label": "Mouse 8 Filter",
+          "description": "Hardware ID substring, HWID#N instance selector, or explicit mouse slot (11–20) for channel Mouse 8.",
+          "placeholder": "HWID substring, HWID#N, or slot 11-20"
+        },
+        "mouse9Filter": {
+          "label": "Mouse 9 Filter",
+          "description": "Hardware ID substring, HWID#N instance selector, or explicit mouse slot (11–20) for channel Mouse 9.",
+          "placeholder": "HWID substring, HWID#N, or slot 11-20"
+        },
+        "mouse10Filter": {
+          "label": "Mouse 10 Filter",
+          "description": "Hardware ID substring, HWID#N instance selector, or explicit mouse slot (11–20) for channel Mouse 10.",
           "placeholder": "HWID substring, HWID#N, or slot 11-20"
         },
         "captureMove": {

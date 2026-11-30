@@ -90,11 +90,13 @@ All basic input, virtual controls, OBS Studio, Windows filters, and C# scripts w
    install-interception.exe /install
    ```
 4. **Reboot Windows** (required once for the kernel filter driver to activate).
-5. **Make `interception.dll` (64-bit `library\x64\interception.dll`) available to NaSeqMen** — pick **any one** option:
-   - **Drop into the plugin folder (recommended):** copy `library\x64\interception.dll` into `plugins\NaSeqMen.Nodes.Interception\interception.dll` (next to `NaSeqMen.Nodes.Interception.dll`), or next to `NaSeqMen.Host.exe`.
-   - **Standard folder auto-detect:** leave the archive extracted at `C:\Interception\library\x64\interception.dll` (or `%ProgramFiles%\Interception\library\x64\interception.dll`).
-   - **Environment variable:** set `NASEQMEN_INTERCEPTION_DLL=C:\path\to\interception.dll`.
-   - **Per-node setting:** paste the full path into **DLL Path** in the `Interception Hub` Inspector.
+5. **Make `interception.dll` (64-bit `library\x64\interception.dll`) available to NaSeqMen.** NaSeqMen searches for it dynamically in the following **priority order**:
+   1. **Node setting (`DLL Path`):** explicit file or folder path set in the `Interception Hub` / `Interception Device` Inspector.
+   2. **Environment variable:** `NASEQMEN_INTERCEPTION_DLL=C:\path\to\interception.dll` (file or folder).
+   3. **Plugin folder (recommended for portable setups):** `plugins\NaSeqMen.Nodes.Interception\interception.dll` (or `...\x64\interception.dll`).
+   4. **App directory:** next to `NaSeqMen.Host.exe`.
+   5. **System search:** Windows `PATH` / `System32`.
+   6. **Standard unpacked paths:** `C:\Interception\library\x64\interception.dll`, then `%ProgramFiles%\Interception\library\x64\interception.dll`.
 6. **To uninstall later** (Administrator Command Prompt + reboot):
    ```cmd
    cd "C:\Interception\command line installer"
@@ -145,6 +147,10 @@ dotnet run --project src\NaSeqMen.Tests\NaSeqMen.Tests.csproj
 ```
 
 Covers hardware HWID resolution across USB slot changes, loop-back chord suppression & atomic modifier replay, `Input Probe` failsafes, mock OBS WebSocket v5 auth & VU meters, Roslyn C# script isolation, dynamic `PluginLoader` discovery, and hybrid EN/RU + third-party localization/docs fallback.
+
+### Releases & Packaging
+
+Release versioning, self-contained Portable ZIP / Inno Setup packaging, and GitHub Actions CI/Release rules are documented in [docs/releasing.md](docs/releasing.md).
 
 ---
 

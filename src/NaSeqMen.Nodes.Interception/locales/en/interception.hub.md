@@ -2,7 +2,9 @@
 
 ## Purpose
 
-**Interception Hub** is the central multi-device entry point for the Interception kernel driver. Instead of placing a separate device node for every physical keyboard or mouse, a single hub exposes up to **4 keyboard channels (`KB 1`–`KB 4`)**, **4 mouse channels (`Mouse 1`–`Mouse 4`)**, a universal **`All Events`** monitor output, and a shared **`Return / Action`** loop-back input.
+**Interception Hub** is the central multi-device entry point unlocking the full capacity of the Interception kernel driver: up to **10 keyboard channels (`KB 1`–`KB 10`)** and **10 mouse channels (`Mouse 1`–`Mouse 10`)**, a universal **`All Events`** monitor output, and a shared **`Return / Action`** loop-back input.
+
+To keep the node card compact instead of showing 20 empty sockets at all times, **channel ports render dynamically**: the card displays **`All Events`** plus only those channels (`KB 1–10`, `Mouse 1–10`) that have an assigned device or a connected wire. Click the **`All 20`** toggle button on the node card whenever you want to expose all 20 sockets temporarily (and click **`Active`** to collapse back).
 
 The hub coordinates hardware capture through a **loop-back decision architecture**:
 
@@ -31,14 +33,14 @@ When a hooked device produces a stroke, the driver loop holds it briefly (up to 
 
 ### Outputs
 - **`All Events`** (`all`, Object) — Receives events from all active channels. When **Monitor All Devices** is enabled, captures events from every connected Interception keyboard and mouse.
-- **`KB 1` – `KB 4`** (`kb1`–`kb4`, Object) — Dedicated stroke outputs for up to 4 configured keyboard channels.
-- **`Mouse 1` – `Mouse 4`** (`mouse1`–`mouse4`, Object) — Dedicated button and wheel (and optionally movement) outputs for up to 4 configured mouse channels.
+- **`KB 1` – `KB 10`** (`kb1`–`kb10`, Object) — Dedicated stroke outputs for all 10 hardware keyboard channels (shown dynamically when assigned or wired).
+- **`Mouse 1` – `Mouse 10`** (`mouse1`–`mouse10`, Object) — Dedicated button, wheel, and optional movement outputs for all 10 hardware mouse channels (shown dynamically when assigned or wired).
 
 ## Configuration & Usage
 
 ### Devices & Hub Channels Checklist
 In the Inspector, the **Devices & Hub Channels** panel lists every detected keyboard and mouse reported by the Interception driver (click **↻ Scan** to refresh).
-- Check a device to automatically assign it to the next free `KB 1–4` or `Mouse 1–4` channel.
+- Check a device to automatically assign it to the next free `KB 1–10` or `Mouse 1–10` channel — its socket immediately appears on the Hub card.
 - Or use the dropdown on any device row to bind it to a specific channel port (selecting an occupied channel swaps assignments cleanly).
 - Identical devices sharing the same Hardware ID automatically get a `#N` instance suffix (for example, `HID\VID_xxxx&PID_xxxx#2`).
 - After changing assignments or toggling **Active**, click **Deploy** to apply the new hardware filters.
@@ -49,10 +51,21 @@ In the Inspector, the **Devices & Hub Channels** panel lists every detected keyb
 - **Default Action** (`defaultAction`, default `Pass`) — Fallback behavior if a stroke's loop-back times out or returns without an explicit `suppress` flag:
   - **Pass** — Lets the original stroke through to Windows (safest default).
   - **Suppress** — Drops the original stroke unless the flow explicitly marks `suppress = false`.
-- **KB 1–4 / Mouse 1–4 Filters** (`kb1Filter`..`mouse4Filter`) — Channel selectors filled automatically by the device checklist, or entered manually as a Hardware ID substring, `HWID#N` instance selector, or explicit slot number (`1–10` for keyboards, `11–20` for mice).
+- **KB 1–10 / Mouse 1–10 Filters** (`kb1Filter`..`mouse10Filter`) — Tucked under *Advanced*, filled automatically by the device checklist or entered manually as a Hardware ID substring, `HWID#N` instance selector, or explicit slot number (`1–10` for keyboards, `11–20` for mice).
 - **Capture Mouse Move** (`captureMove`, default `false`) — Enables high-frequency relative cursor movement events on mouse channels. Leave off unless a flow specifically inspects pointer deltas.
 - **Decision Timeout (ms)** (`decisionTimeoutMs`, default `60`) — Maximum wait time for a loop-back decision before applying **Default Action**.
 - **DLL Path** (`dllPath`) — Optional explicit path to `interception.dll`. Leave blank to auto-detect.
+
+### How & in what order NaSeqMen searches for `interception.dll` (x64)
+The plugin dynamically loads 64-bit `interception.dll` in the following strict priority order (stopping at the first match that exports the Interception C ABI):
+1. **Node parameter `DLL Path` (`dllPath`)** — accepts either a full `.dll` file path or a directory containing `interception.dll`.
+2. **Environment variable `NASEQMEN_INTERCEPTION_DLL`** — Windows user/system variable pointing to the DLL file or folder.
+3. **Plugin directory:** `plugins\NaSeqMen.Nodes.Interception\interception.dll` or `plugins\NaSeqMen.Nodes.Interception\x64\interception.dll`.
+4. **Host application directory:** next to `NaSeqMen.Host.exe`.
+5. **Standard Windows DLL search:** `PATH`, `System32`, etc.
+6. **Default archive locations:** `C:\Interception\library\x64\interception.dll`, then `%ProgramFiles%\Interception\library\x64\interception.dll`.
+
+> Note: `interception.dll` alone only provides the user-mode API. The kernel driver must also be installed via `install-interception.exe /install` (Administrator) followed by a Windows reboot.
 
 ### Safety & Emergency Recovery
 - **Emergency Panic Combo (`Ctrl+Alt+Pause`):** Monitored directly inside the native driver loop on any hooked keyboard. Pressing left or right `Ctrl` + left or right `Alt` + `Pause` immediately clears all Interception filters and passes all input straight through to Windows.

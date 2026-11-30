@@ -76,7 +76,10 @@ function renderInspector(node, descriptor, callbacks) {
   // Parameters section
   const isHubNode = node.typeId === "interception.hub";
   const hubFilterKeys = isHubNode
-    ? new Set(["kb1Filter", "kb2Filter", "kb3Filter", "kb4Filter", "mouse1Filter", "mouse2Filter", "mouse3Filter", "mouse4Filter"])
+    ? new Set([
+        ...Array.from({ length: 10 }, (_, i) => `kb${i + 1}Filter`),
+        ...Array.from({ length: 10 }, (_, i) => `mouse${i + 1}Filter`),
+      ])
     : null;
 
   const renderParamField = (p) => {
@@ -184,7 +187,7 @@ function renderInspector(node, descriptor, callbacks) {
     hint.className = "insp-desc";
     hint.style.marginBottom = "6px";
     hint.textContent = isHubNode
-      ? "Check a device to route it to a Hub port, or choose a specific port (KB 1–4 / Mouse 1–4). Press Deploy to activate."
+      ? "Check a device to expose its Hub port (up to 10 keyboards + 10 mice), or pick a specific channel. Press Deploy to activate."
       : "Select a physical keyboard or mouse below, then press Deploy to hook it.";
 
     const devList = document.createElement("div");
@@ -221,7 +224,12 @@ function renderInspector(node, descriptor, callbacks) {
         return;
       }
       if (!snap.driverAvailable) {
-        devList.innerHTML = `<div class="insp-desc" style="color:#f87171">${snap.lastError || "Interception DLL / driver not available"}</div>`;
+        devList.innerHTML = `
+          <div class="insp-desc" style="color:#f87171">${snap.lastError || "Interception DLL / driver not available"}</div>
+          <div class="insp-desc" style="margin-top:4px">
+            Install <strong>oblitum/Interception</strong> + reboot, and put 64-bit <code>interception.dll</code> in <code>plugins\\NaSeqMen.Nodes.Interception\\</code> or set <code>NASEQMEN_INTERCEPTION_DLL</code> / <strong>DLL Path</strong>.
+          </div>
+        `;
         return;
       }
       const devices = snap.devices || [];
@@ -232,8 +240,20 @@ function renderInspector(node, descriptor, callbacks) {
 
       if (isHubNode) {
         const groups = [
-          { kind: "keyboard", title: "Keyboards", prefix: "kb", labelPrefix: "KB", keys: ["kb1Filter", "kb2Filter", "kb3Filter", "kb4Filter"] },
-          { kind: "mouse", title: "Mice", prefix: "mouse", labelPrefix: "Mouse", keys: ["mouse1Filter", "mouse2Filter", "mouse3Filter", "mouse4Filter"] },
+          {
+            kind: "keyboard",
+            title: "Keyboards",
+            prefix: "kb",
+            labelPrefix: "KB",
+            keys: Array.from({ length: 10 }, (_, i) => `kb${i + 1}Filter`),
+          },
+          {
+            kind: "mouse",
+            title: "Mice",
+            prefix: "mouse",
+            labelPrefix: "Mouse",
+            keys: Array.from({ length: 10 }, (_, i) => `mouse${i + 1}Filter`),
+          },
         ];
 
         for (const grp of groups) {
@@ -443,7 +463,7 @@ function renderInspector(node, descriptor, callbacks) {
       adv.className = "key-builder-details";
       adv.style.marginTop = "8px";
       const sum = document.createElement("summary");
-      sum.textContent = "Advanced: Raw HWID Filter Strings (KB 1–4 / Mouse 1–4)";
+      sum.textContent = "Advanced: Raw HWID Filter Strings (KB 1–10 / Mouse 1–10)";
       adv.appendChild(sum);
       const wrap = document.createElement("div");
       wrap.style.marginTop = "6px";
@@ -464,7 +484,7 @@ function renderInspector(node, descriptor, callbacks) {
   const list = document.createElement("div");
   list.className = "insp-port-list";
 
-  for (const port of [...(descriptor.inputs || []), ...(descriptor.outputs || [])]) {
+  const makePortRowEl = (port) => {
     const row = document.createElement("div");
     row.className = "insp-port-row";
     const arrow = port.direction === "input" ? "→" : "←";
@@ -473,10 +493,40 @@ function renderInspector(node, descriptor, callbacks) {
       <span>${port.direction === "input" ? "IN" : "OUT"} ${arrow} <strong>${port.label}</strong></span>
       <span style="margin-left:auto;color:var(--text-dim);font-family:var(--font-mono);font-size:10px">${port.dataType}</span>
     `;
-    list.appendChild(row);
+    return row;
+  };
+
+  const unusedHubPorts = [];
+  for (const port of [...(descriptor.inputs || []), ...(descriptor.outputs || [])]) {
+    if (isHubNode && port.direction === "output" && port.id !== "all") {
+      const fVal = String(node.parameters?.[`${port.id}Filter`] || "").trim();
+      if (!fVal && !node._showAllHubPorts) {
+        unusedHubPorts.push(port);
+        continue;
+      }
+    }
+    list.appendChild(makePortRowEl(port));
   }
 
   portsSec.appendChild(list);
+
+  if (unusedHubPorts.length > 0) {
+    const unusedDetails = document.createElement("details");
+    unusedDetails.className = "key-builder-details";
+    unusedDetails.style.marginTop = "6px";
+    const sum = document.createElement("summary");
+    sum.textContent = `Unassigned Hub Channels (${unusedHubPorts.length})`;
+    unusedDetails.appendChild(sum);
+    const hiddenList = document.createElement("div");
+    hiddenList.className = "insp-port-list";
+    hiddenList.style.marginTop = "4px";
+    for (const port of unusedHubPorts) {
+      hiddenList.appendChild(makePortRowEl(port));
+    }
+    unusedDetails.appendChild(hiddenList);
+    portsSec.appendChild(unusedDetails);
+  }
+
   container.appendChild(portsSec);
 
   // Live OBS scenes & audio inputs picker

@@ -6,8 +6,10 @@ const HelpPanel = {
   _catalog: [],
   _currentTypeId: null,
   _requestSeq: 0,
+  _zoomPercent: 100,
 
   init(catalog) {
+    this._initZoom();
     this.setCatalog(catalog);
     const sel = document.getElementById("help-node-select");
     const refreshBtn = document.getElementById("btn-help-refresh");
@@ -21,6 +23,40 @@ const HelpPanel = {
       refreshBtn.addEventListener("click", () => {
         if (this._currentTypeId) this.showNode(this._currentTypeId, false);
       });
+    }
+  },
+
+  _initZoom() {
+    const saved = Number(localStorage.getItem("naseqmen.helpZoom"));
+    this._zoomPercent = Number.isFinite(saved) && saved >= 80 && saved <= 220 ? Math.round(saved) : 100;
+    this._applyZoom();
+
+    document.getElementById("btn-help-zoom-out")?.addEventListener("click", () => this.stepZoom(-15));
+    document.getElementById("btn-help-zoom-in")?.addEventListener("click", () => this.stepZoom(15));
+    document.getElementById("btn-help-zoom-reset")?.addEventListener("click", () => {
+      this._zoomPercent = 100;
+      localStorage.setItem("naseqmen.helpZoom", "100");
+      this._applyZoom();
+    });
+  },
+
+  stepZoom(delta) {
+    const next = Math.max(80, Math.min(220, this._zoomPercent + delta));
+    if (next === this._zoomPercent) return;
+    this._zoomPercent = next;
+    localStorage.setItem("naseqmen.helpZoom", String(next));
+    this._applyZoom();
+  },
+
+  _applyZoom() {
+    const body = document.getElementById("help-body");
+    if (body) {
+      const px = (12.5 * this._zoomPercent) / 100;
+      body.style.setProperty("--help-font-size", `${px.toFixed(2)}px`);
+    }
+    const resetBtn = document.getElementById("btn-help-zoom-reset");
+    if (resetBtn) {
+      resetBtn.textContent = `${this._zoomPercent}%`;
     }
   },
 

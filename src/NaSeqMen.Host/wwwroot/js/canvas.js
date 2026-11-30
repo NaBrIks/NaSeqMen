@@ -232,7 +232,8 @@ class NodeCanvas {
       if (hasOut) {
         const outCol = document.createElement("div");
         outCol.className = "ports-col ports-col-out";
-        for (const port of desc.outputs) {
+        const outputsToRender = this._getVisibleOutputs(node, desc);
+        for (const port of outputsToRender) {
           outCol.appendChild(this._createPortRow(node.id, port, "output"));
         }
         portsGrid.appendChild(outCol);
@@ -244,6 +245,11 @@ class NodeCanvas {
     // Interactive widget (Button, Slider, VU Meter, OBS/Interception status)
     if (typeof NodeWidgets !== "undefined" && desc?.widgetKind) {
       const widgetEl = NodeWidgets.create(node, desc, (nid, action, data) => {
+        if (action === "__toggleHubPorts") {
+          node._showAllHubPorts = !node._showAllHubPorts;
+          this.render();
+          return;
+        }
         this.cb.onInteractNode(nid, action, data);
       });
       if (widgetEl) {
@@ -326,9 +332,30 @@ class NodeCanvas {
     return el;
   }
 
+  _getVisibleOutputs(node, desc) {
+    const outputs = desc?.outputs || [];
+    if (node.typeId !== "interception.hub" || node._showAllHubPorts) {
+      return outputs;
+    }
+
+    const wiredPorts = new Set(
+      (this.flow?.edges || [])
+        .filter((e) => e.fromNodeId === node.id)
+        .map((e) => e.fromPortId)
+    );
+
+    return outputs.filter((port) => {
+      if (port.id === "all") return true;
+      if (wiredPorts.has(port.id)) return true;
+      const filterVal = String(node.parameters?.[`${port.id}Filter`] || "").trim();
+      return filterVal.length > 0;
+    });
+  }
+
   _createPortRow(nodeId, port, dir) {
     const row = document.createElement("div");
     row.className = `port-row ${dir}`;
+    row.dataset.baseLabel = port.label;
 
     const socket = document.createElement("div");
     socket.className = "port-socket";

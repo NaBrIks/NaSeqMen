@@ -198,8 +198,10 @@ public sealed unsafe class NativeInterceptionBackend : IInterceptionBackend
         if (!string.IsNullOrWhiteSpace(userDllPath))
             list.Add(userDllPath);
 
-        // 2. NASEQMEN_INTERCEPTION_DLL environment variable
-        var envPath = Environment.GetEnvironmentVariable(EnvVarName);
+        // 2. NASEQMEN_INTERCEPTION_DLL environment variable (check Process, then Windows User/Machine registry if parent shell is stale)
+        var envPath = Environment.GetEnvironmentVariable(EnvVarName)
+            ?? Environment.GetEnvironmentVariable(EnvVarName, EnvironmentVariableTarget.User)
+            ?? Environment.GetEnvironmentVariable(EnvVarName, EnvironmentVariableTarget.Machine);
         if (!string.IsNullOrWhiteSpace(envPath))
             list.Add(envPath);
 

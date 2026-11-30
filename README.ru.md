@@ -90,11 +90,13 @@ dotnet run --project src\NaSeqMen.Host\NaSeqMen.Host.csproj
    install-interception.exe /install
    ```
 4. **Перезагрузите Windows** (нужно один раз, чтобы драйвер фильтра загрузился).
-5. **Укажите NaSeqMen, где лежит 64-битная `library\x64\interception.dll`** — достаточно **любого одного** способа:
-   - **Положить в папку плагина (проще всего):** скопируйте `library\x64\interception.dll` в `plugins\NaSeqMen.Nodes.Interception\interception.dll` (рядом с `NaSeqMen.Nodes.Interception.dll`) либо рядом с `NaSeqMen.Host.exe`.
-   - **Автопоиск по стандартному пути:** просто оставьте распакованный архив в `C:\Interception\library\x64\interception.dll` (или `%ProgramFiles%\Interception\library\x64\interception.dll`).
-   - **Переменная среды:** задайте `NASEQMEN_INTERCEPTION_DLL=C:\путь\к\interception.dll`.
-   - **Прямо в редакторе:** укажите путь в параметре **Путь к DLL (`DLL Path`)** в Инспекторе узла `Interception Hub`.
+5. **Сделайте 64-битную `library\x64\interception.dll` доступной для NaSeqMen.** Поиск выполняется динамически в следующем **порядке приоритета** (сверху вниз):
+   1. **Параметр узла `Путь к DLL` (`DLL Path`):** явный путь к файлу или папке в Инспекторе `Interception Hub` / `Interception Device`.
+   2. **Переменная среды Windows:** `NASEQMEN_INTERCEPTION_DLL=C:\путь\к\interception.dll` (файл или папка).
+   3. **Папка плагина (удобно для переносимой сборки):** `plugins\NaSeqMen.Nodes.Interception\interception.dll` (или `...\x64\interception.dll`).
+   4. **Корневая папка программы:** рядом с `NaSeqMen.Host.exe`.
+   5. **Системный поиск Windows:** каталоги из `PATH` / `System32`.
+   6. **Стандартные пути распаковки:** `C:\Interception\library\x64\interception.dll`, затем `%ProgramFiles%\Interception\library\x64\interception.dll`.
 6. **Удаление драйвера** (если когда-нибудь понадобится — от имени администратора + перезагрузка):
    ```cmd
    cd "C:\Interception\command line installer"
@@ -145,6 +147,10 @@ dotnet run --project src\NaSeqMen.Tests\NaSeqMen.Tests.csproj
 ```
 
 Проверяют распознавание HWID при смене USB-слота, подавление и атомарный возврат модификаторов, защитные таймауты `Input Probe`, интеграцию с mock-сервером OBS WebSocket v5, изоляцию C#-скриптов, динамическую загрузку плагинов и гибридную локализацию/документацию.
+
+### Сборка релизов и упаковка
+
+Порядок версионирования, сборки self-contained Portable ZIP / установщика Inno Setup и правила CI/CD описаны в [docs/releasing.md](docs/releasing.md).
 
 ---
 

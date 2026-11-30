@@ -42,7 +42,7 @@ Every hooked device should have a fast loop-back path returning each stroke to *
 - **Capture Mouse Move** (`captureMove`, default `false`) — Applies only to mice; leave disabled unless pointer movement deltas are required.
 - **Default Action** (`defaultAction`, default `Pass`) — Fallback (`Pass` or `Suppress`) if the loop-back times out or omits `suppress`.
 - **Decision Timeout (ms)** (`decisionTimeoutMs`, default `60`) — Maximum wait time for the return decision.
-- **DLL Path** (`dllPath`) — Optional explicit path to `interception.dll` (blank = auto-detect).
+- **DLL Path** (`dllPath`) — Optional explicit path to `interception.dll` (blank = auto-detect in order: `DLL Path` → `NASEQMEN_INTERCEPTION_DLL` → `plugins\NaSeqMen.Nodes.Interception\` (or `x64\`) → host folder → `PATH` → `C:\Interception\library\x64\` → `%ProgramFiles%\Interception\library\x64\`).
 - **Test Trigger Key** (`testKey`, default `D`) — Key or mouse button name emitted on manual trigger.
 
 ### Tips & Safety

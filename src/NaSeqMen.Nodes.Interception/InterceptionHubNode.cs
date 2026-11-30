@@ -5,44 +5,27 @@ using NaSeqMen.Core.Nodes;
 namespace NaSeqMen.Nodes.Interception;
 
 /// <summary>
-/// Multi-port hub representing the single Interception driver with dedicated keyboard and mouse channels.
+/// Multi-port hub representing the single Interception driver with all 10 keyboard and 10 mouse channels.
 /// </summary>
 public sealed class InterceptionHubNode : NodeBase
 {
-    private static readonly (string PortId, string FilterKey, string Kind)[] Channels =
-    [
-        ("kb1", "kb1Filter", "keyboard"),
-        ("kb2", "kb2Filter", "keyboard"),
-        ("kb3", "kb3Filter", "keyboard"),
-        ("kb4", "kb4Filter", "keyboard"),
-        ("mouse1", "mouse1Filter", "mouse"),
-        ("mouse2", "mouse2Filter", "mouse"),
-        ("mouse3", "mouse3Filter", "mouse"),
-        ("mouse4", "mouse4Filter", "mouse"),
-    ];
+    private static readonly (string PortId, string FilterKey, string Kind)[] Channels = BuildChannels();
 
-    public static readonly NodeTypeDescriptor TypeDescriptor = new()
+    private static (string PortId, string FilterKey, string Kind)[] BuildChannels()
     {
-        TypeId = "interception.hub",
-        DisplayName = "Interception Hub",
-        Category = "Interception",
-        Color = "#991b1b",
-        Description = "Multi-device Interception driver hub exposing up to 4 keyboard outputs and 4 mouse outputs with a shared loop-back Return / Action input.",
-        WidgetKind = "interception-device",
-        Inputs =
-        [
-            new PortDefinition
-            {
-                Id = "return",
-                Label = "Return / Action",
-                Direction = PortDirection.Input,
-                DataType = PortDataType.Object,
-                Description = "Loop-back stroke decision or direct hardware injection port.",
-            },
-        ],
-        Outputs =
-        [
-            new PortDefinition
+        var list = new List<(string, string, string)>(InterceptionConstants.MaxDevice);
+        for (var i = 1; i <= InterceptionConstants.MaxKeyboard; i++)
+            list.Add(($"kb{i}", $"kb{i}Filter", "keyboard"));
+        for (var i = 1; i <= InterceptionConstants.MaxMouse; i++)
+            list.Add(($"mouse{i}", $"mouse{i}Filter", "mouse"));
+        return list.ToArray();
+    }
+
+    private static IReadOnlyList<PortDefinition> BuildOutputs()
+    {
+        var list = new List<PortDefinition>(1 + InterceptionConstants.MaxDevice)
+        {
+            new()
             {
                 Id = "all",
                 Label = "All Events",
@@ -50,18 +33,19 @@ public sealed class InterceptionHubNode : NodeBase
                 DataType = PortDataType.Object,
                 Description = "Universal monitor output receiving events from all active channels (and all connected devices when Monitor All is enabled).",
             },
-            new PortDefinition { Id = "kb1", Label = "KB 1", Direction = PortDirection.Output, DataType = PortDataType.Object },
-            new PortDefinition { Id = "kb2", Label = "KB 2", Direction = PortDirection.Output, DataType = PortDataType.Object },
-            new PortDefinition { Id = "kb3", Label = "KB 3", Direction = PortDirection.Output, DataType = PortDataType.Object },
-            new PortDefinition { Id = "kb4", Label = "KB 4", Direction = PortDirection.Output, DataType = PortDataType.Object },
-            new PortDefinition { Id = "mouse1", Label = "Mouse 1", Direction = PortDirection.Output, DataType = PortDataType.Object },
-            new PortDefinition { Id = "mouse2", Label = "Mouse 2", Direction = PortDirection.Output, DataType = PortDataType.Object },
-            new PortDefinition { Id = "mouse3", Label = "Mouse 3", Direction = PortDirection.Output, DataType = PortDataType.Object },
-            new PortDefinition { Id = "mouse4", Label = "Mouse 4", Direction = PortDirection.Output, DataType = PortDataType.Object },
-        ],
-        Parameters =
-        [
-            new ParameterDefinition
+        };
+        for (var i = 1; i <= InterceptionConstants.MaxKeyboard; i++)
+            list.Add(new PortDefinition { Id = $"kb{i}", Label = $"KB {i}", Direction = PortDirection.Output, DataType = PortDataType.Object });
+        for (var i = 1; i <= InterceptionConstants.MaxMouse; i++)
+            list.Add(new PortDefinition { Id = $"mouse{i}", Label = $"Mouse {i}", Direction = PortDirection.Output, DataType = PortDataType.Object });
+        return list;
+    }
+
+    private static IReadOnlyList<ParameterDefinition> BuildParameters()
+    {
+        var list = new List<ParameterDefinition>
+        {
+            new()
             {
                 Key = "active",
                 Label = "Active",
@@ -70,7 +54,7 @@ public sealed class InterceptionHubNode : NodeBase
                 Inline = true,
                 Description = "Enable hardware hooks for configured hub channels.",
             },
-            new ParameterDefinition
+            new()
             {
                 Key = "monitorAll",
                 Label = "Monitor All Devices",
@@ -79,7 +63,7 @@ public sealed class InterceptionHubNode : NodeBase
                 Inline = true,
                 Description = "Capture all connected keyboards and mice on the All Events port for device discovery and probing.",
             },
-            new ParameterDefinition
+            new()
             {
                 Key = "defaultAction",
                 Label = "Default Action",
@@ -92,40 +76,61 @@ public sealed class InterceptionHubNode : NodeBase
                     new ParameterOption("suppress", "Suppress"),
                 ],
             },
-            CreateFilterParam("kb1Filter", "KB 1 Filter", "HWID substring, HWID#N, or slot 1-10"),
-            CreateFilterParam("kb2Filter", "KB 2 Filter", "HWID substring, HWID#N, or slot 1-10"),
-            CreateFilterParam("kb3Filter", "KB 3 Filter", "HWID substring, HWID#N, or slot 1-10"),
-            CreateFilterParam("kb4Filter", "KB 4 Filter", "HWID substring, HWID#N, or slot 1-10"),
-            CreateFilterParam("mouse1Filter", "Mouse 1 Filter", "HWID substring, HWID#N, or slot 11-20"),
-            CreateFilterParam("mouse2Filter", "Mouse 2 Filter", "HWID substring, HWID#N, or slot 11-20"),
-            CreateFilterParam("mouse3Filter", "Mouse 3 Filter", "HWID substring, HWID#N, or slot 11-20"),
-            CreateFilterParam("mouse4Filter", "Mouse 4 Filter", "HWID substring, HWID#N, or slot 11-20"),
-            new ParameterDefinition
+        };
+        for (var i = 1; i <= InterceptionConstants.MaxKeyboard; i++)
+            list.Add(CreateFilterParam($"kb{i}Filter", $"KB {i} Filter", "HWID substring, HWID#N, or slot 1-10"));
+        for (var i = 1; i <= InterceptionConstants.MaxMouse; i++)
+            list.Add(CreateFilterParam($"mouse{i}Filter", $"Mouse {i} Filter", "HWID substring, HWID#N, or slot 11-20"));
+
+        list.Add(new ParameterDefinition
+        {
+            Key = "captureMove",
+            Label = "Capture Mouse Move",
+            Kind = ParameterKind.Boolean,
+            DefaultValue = false,
+            Inline = false,
+        });
+        list.Add(new ParameterDefinition
+        {
+            Key = "decisionTimeoutMs",
+            Label = "Decision Timeout (ms)",
+            Kind = ParameterKind.Number,
+            DefaultValue = 60,
+            Inline = false,
+        });
+        list.Add(new ParameterDefinition
+        {
+            Key = "dllPath",
+            Label = "DLL Path",
+            Kind = ParameterKind.String,
+            DefaultValue = "",
+            Placeholder = "Auto-detect interception.dll",
+            Inline = false,
+        });
+        return list;
+    }
+
+    public static readonly NodeTypeDescriptor TypeDescriptor = new()
+    {
+        TypeId = "interception.hub",
+        DisplayName = "Interception Hub",
+        Category = "Interception",
+        Color = "#991b1b",
+        Description = "Full Interception driver hub supporting up to 10 keyboard channels and 10 mouse channels with dynamic per-device ports and a shared loop-back Return / Action input.",
+        WidgetKind = "interception-device",
+        Inputs =
+        [
+            new PortDefinition
             {
-                Key = "captureMove",
-                Label = "Capture Mouse Move",
-                Kind = ParameterKind.Boolean,
-                DefaultValue = false,
-                Inline = false,
-            },
-            new ParameterDefinition
-            {
-                Key = "decisionTimeoutMs",
-                Label = "Decision Timeout (ms)",
-                Kind = ParameterKind.Number,
-                DefaultValue = 60,
-                Inline = false,
-            },
-            new ParameterDefinition
-            {
-                Key = "dllPath",
-                Label = "DLL Path",
-                Kind = ParameterKind.String,
-                DefaultValue = "",
-                Placeholder = "Auto-detect interception.dll",
-                Inline = false,
+                Id = "return",
+                Label = "Return / Action",
+                Direction = PortDirection.Input,
+                DataType = PortDataType.Object,
+                Description = "Loop-back stroke decision or direct hardware injection port.",
             },
         ],
+        Outputs = BuildOutputs(),
+        Parameters = BuildParameters(),
     };
 
     private readonly List<IDisposable> _subscriptions = new();

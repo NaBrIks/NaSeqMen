@@ -12,6 +12,7 @@ internal static class InterceptionLoopTests
         ("4. Fail-safe timeout forwards stroke unchanged", Test4_FailSafeTimeoutForwardsStroke),
         ("5. Emergency panic kill-switch (LCtrl+LAlt+Pause) clears all filters", Test5_EmergencyPanicKillSwitch),
         ("6. Interception Hub multi-port routing (kb1 + mouse1 -> return)", Test6_InterceptionHubMultiPortRouting),
+        ("7. Interception Hub supports all 10 keyboard & 10 mouse channels (kb8 + mouse9)", Test7_InterceptionHubHighChannels),
     ];
 
     private static InterceptionStroke MakeKeyStroke(string keyName, bool isDown)
@@ -278,5 +279,52 @@ internal static class InterceptionLoopTests
         var history = engine.GetDebugHistory();
         Assert.True(history.Any(d => d.Label == "kb1" && d.Payload?.ToString() == "B"), "kb1 did not emit B");
         Assert.True(history.Any(d => d.Label == "mouse1" && d.Payload?.ToString() == "X2"), "mouse1 did not emit X2");
+    });
+
+    private static Task Test7_InterceptionHubHighChannels() => RunIsolatedAsync(async mock =>
+    {
+        mock.SetHardwareId(9, @"HID\HIGH_KB_SLOT9");
+        mock.SetHardwareId(19, @"HID\HIGH_MOUSE_SLOT19");
+
+        await using var engine = TestHarness.CreateEngine();
+        var ws = TestHarness.Workspace(
+            [
+                TestHarness.Node("hub", "interception.hub",
+                    ("active", true), ("kb8Filter", "HIGH_KB_SLOT9"), ("mouse9Filter", "HIGH_MOUSE_SLOT19"),
+                    ("defaultAction", "pass"), ("decisionTimeoutMs", 500)),
+                TestHarness.Node("kbAct", "interception.stroke-action",
+                    ("matchKey", "Q"), ("matchPhase", "down"), ("suppress", "suppress"), ("sendAction", "W")),
+                TestHarness.Node("mAct", "interception.stroke-action",
+                    ("matchKey", "X1"), ("matchPhase", "down"), ("suppress", "suppress"), ("sendAction", "Middle")),
+                TestHarness.Node("dbgHighKb", "basic.debug", ("label", "kb8")),
+                TestHarness.Node("dbgHighMouse", "basic.debug", ("label", "mouse9")),
+            ],
+            [
+                TestHarness.Edge("hub", "kb8", "kbAct", "in"),
+                TestHarness.Edge("hub", "kb8", "dbgHighKb", "in"),
+                TestHarness.Edge("kbAct", "matched", "hub", "return"),
+                TestHarness.Edge("hub", "mouse9", "mAct", "in"),
+                TestHarness.Edge("hub", "mouse9", "dbgHighMouse", "in"),
+                TestHarness.Edge("mAct", "matched", "hub", "return"),
+            ]);
+
+        await engine.DeployAsync(ws);
+        await TestHarness.WaitUntilAsync(
+            () => mock.GetSlotFilter(9) == InterceptionConstants.FilterKeyAll &&
+                  mock.GetSlotFilter(19) == InterceptionConstants.FilterMouseButtonsAndWheel,
+            failMessage: "High-channel Hub filters for kb8 (slot 9) and mouse9 (slot 19) were not applied.");
+
+        await mock.InjectAndWaitAsync(9, MakeKeyStroke("Q", isDown: true));
+        var kbSent = mock.SnapshotSent();
+        Assert.Equal(2, kbSent.Count, "Expected W down+up from kb8");
+        Assert.Equal(9, kbSent[0].Device);
+        Assert.Equal("W:down", DescribeKeyStroke(kbSent[0].Stroke.Key));
+
+        mock.ClearSent();
+        await mock.InjectAndWaitAsync(19, MakeMouseStroke(InterceptionConstants.MouseButton4Down));
+        var mouseSent = mock.SnapshotSent();
+        Assert.Equal(2, mouseSent.Count, "Expected Middle click from mouse9");
+        Assert.Equal(19, mouseSent[0].Device);
+        Assert.Equal(InterceptionConstants.MouseMiddleDown, mouseSent[0].Stroke.Mouse.State);
     });
 }

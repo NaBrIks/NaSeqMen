@@ -151,20 +151,31 @@ const NodeWidgets = {
   },
 
   _buildInterceptionStatus(host, node, interactFn) {
+    host._node = node;
+    const isHub = node.typeId === "interception.hub";
+    const showAllActive = Boolean(node._showAllHubPorts);
     host.innerHTML = `
       <div class="ic-widget-row">
         <span class="ic-dot"></span>
-        <span class="ic-text">Idle</span>
+        <span class="ic-text">${t("ic.idle")}</span>
       </div>
       <div class="ic-actions">
-        <button type="button" class="mini-btn ic-scan">Scan</button>
-        <button type="button" class="mini-btn danger ic-panic" title="Emergency release all filters">Release</button>
+        <button type="button" class="mini-btn ic-scan">${t("ic.scan")}</button>
+        ${isHub ? `<button type="button" class="mini-btn ic-all-ports${showAllActive ? " is-active" : ""}" title="Toggle showing all 20 KB/Mouse sockets vs assigned/wired only">${showAllActive ? t("ic.activeOnly") : t("ic.all20")}</button>` : ""}
+        <button type="button" class="mini-btn danger ic-panic" title="Emergency release all filters">${t("ic.release")}</button>
       </div>
     `;
     host.querySelector(".ic-scan").addEventListener("click", (e) => {
       e.stopPropagation();
       interactFn(node.id, "refreshDevices");
     });
+    const toggleBtn = host.querySelector(".ic-all-ports");
+    if (toggleBtn) {
+      toggleBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        interactFn(node.id, "__toggleHubPorts");
+      });
+    }
     host.querySelector(".ic-panic").addEventListener("click", (e) => {
       e.stopPropagation();
       interactFn(node.id, "panicRelease");
@@ -272,7 +283,7 @@ const NodeWidgets = {
       }
       if (txt) {
         if (state.panicTriggered) txt.textContent = "PANIC: Released";
-        else if (!state.driverAvailable) txt.textContent = "DLL/Driver missing";
+        else if (!state.driverAvailable) txt.textContent = t("ic.dllMissing");
         else if (state.mode === "hub" && state.active) {
           const chCount = Object.keys(state.boundSlots || {}).length;
           txt.textContent = state.monitorAll ? `Hooked: ALL (${chCount} ch)` : `Hooked: ${chCount} ch`;
@@ -286,12 +297,29 @@ const NodeWidgets = {
       if (state.mode === "hub") {
         const card = host.closest(".node-card");
         if (card) {
-          const devBySlot = new Map((state.devices || []).map((d) => [d.slot, d]));
+          const devices = state.devices || [];
+          const devBySlot = new Map(devices.map((d) => [d.slot, d]));
           const bound = state.boundSlots || {};
-          const hubPorts = [
-            ["kb1", "KB 1"], ["kb2", "KB 2"], ["kb3", "KB 3"], ["kb4", "KB 4"],
-            ["mouse1", "Mouse 1"], ["mouse2", "Mouse 2"], ["mouse3", "Mouse 3"], ["mouse4", "Mouse 4"],
-          ];
+          const nodeParams = host._node?.parameters || {};
+
+          const matchesRawFilter = (dev, rawFilter, wantKind) => {
+            if (wantKind && dev.kind !== wantKind) return false;
+            const f = String(rawFilter || "").trim();
+            if (!f) return false;
+            if (/^\d+$/.test(f)) return Number(f) === dev.slot;
+            let hwidPart = f;
+            let wantInst = 1;
+            const hashIdx = f.lastIndexOf("#");
+            if (hashIdx > 0 && hashIdx < f.length - 1 && /^\d+$/.test(f.slice(hashIdx + 1))) {
+              hwidPart = f.slice(0, hashIdx).trim();
+              wantInst = Number(f.slice(hashIdx + 1));
+            }
+            if (hwidPart !== "*" && !dev.hardwareId.toLowerCase().includes(hwidPart.toLowerCase())) {
+              return false;
+            }
+            return (dev.instanceIndex || 1) === wantInst;
+          };
+
           const shortBrand = (dev) => {
             if (!dev) return "";
             if (dev.vendorName && dev.vendorName.trim()) return dev.vendorName.trim();
@@ -300,23 +328,46 @@ const NodeWidgets = {
             const s = (dash > 0 ? raw.slice(0, dash) : raw).trim();
             return s.length > 14 ? s.slice(0, 14) : s;
           };
-          for (const [portId, baseLabel] of hubPorts) {
-            const socket = card.querySelector(`.port-socket[data-port-id="${portId}"][data-dir="output"]`);
-            const row = socket?.closest(".port-row");
+
+          const sockets = card.querySelectorAll('.port-socket[data-dir="output"]');
+          for (const socket of sockets) {
+            const portId = socket.dataset.portId || "";
+            const m = portId.match(/^(kb|mouse)(\d+)$/);
+            if (!m) continue;
+
+            const kindPrefix = m[1];
+            const idx = m[2];
+            const wantKind = kindPrefix === "mouse" ? "mouse" : "keyboard";
+
+            const row = socket.closest(".port-row");
             const lbl = row?.querySelector(".port-label");
             if (!row || !lbl) continue;
+
+            const baseLabel = row.dataset.baseLabel || `${kindPrefix === "mouse" ? "Mouse" : "KB"} ${idx}`;
+
             const slot = bound[portId];
-            const dev = slot ? devBySlot.get(slot) : null;
+            let dev = slot ? devBySlot.get(slot) : null;
+            let isLive = Boolean(dev);
+
+            const rawFilter = String(nodeParams[`${portId}Filter`] || "").trim();
+            if (!dev && rawFilter) {
+              dev = devices.find((d) => matchesRawFilter(d, rawFilter, wantKind)) || null;
+            }
+
+            row.classList.remove("is-hub-bound", "is-hub-unbound", "is-hub-pending");
             if (dev) {
               const brand = shortBrand(dev);
-              lbl.textContent = brand ? `${baseLabel} · ${brand}` : `${baseLabel} (#${slot})`;
-              row.title = `${baseLabel} → ${dev.displayName || dev.hardwareId}\n${dev.hardwareId}`;
-              row.classList.add("is-hub-bound");
-              row.classList.remove("is-hub-unbound");
+              const suffix = brand || `#${dev.slot}`;
+              lbl.textContent = isLive ? `${baseLabel} · ${suffix}` : `${baseLabel} · ${suffix} (deploy)`;
+              row.title = `${baseLabel} → ${dev.displayName || dev.hardwareId}\n${dev.hardwareId}${isLive ? "" : "\nPending Deploy"}`;
+              row.classList.add(isLive ? "is-hub-bound" : "is-hub-pending");
+            } else if (rawFilter) {
+              lbl.textContent = `${baseLabel} · …`;
+              row.title = `${baseLabel} filter: ${rawFilter} (offline or pending Deploy)`;
+              row.classList.add("is-hub-pending");
             } else {
               lbl.textContent = baseLabel;
               row.title = `${baseLabel} (not assigned)`;
-              row.classList.remove("is-hub-bound");
               row.classList.add("is-hub-unbound");
             }
           }
