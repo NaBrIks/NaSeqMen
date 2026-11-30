@@ -1,4 +1,5 @@
 local/
+.publish/
 **/bin/
 **/obj/
 .vs/

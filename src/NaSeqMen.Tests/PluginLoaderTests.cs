@@ -11,10 +11,11 @@ internal static class PluginLoaderTests
 
     private static async Task TestDynamicPluginDiscoveryAsync()
     {
-        // Locate NaSeqMen.Host build output next to NaSeqMen.Tests
+        // Locate NaSeqMen.Host build output matching the active configuration (Debug or Release)
+        var configDir = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)).Parent?.Name ?? "Debug";
         var hostBin = Path.GetFullPath(Path.Combine(
             AppContext.BaseDirectory, "..", "..", "..", "..",
-            "NaSeqMen.Host", "bin", "Debug", "net11.0-windows"));
+            "NaSeqMen.Host", "bin", configDir, "net11.0-windows"));
 
         Assert.True(Directory.Exists(hostBin), $"Expected Host output directory at {hostBin}");
 

@@ -22,7 +22,12 @@
     <ExternalPluginProject Include="..\NaSeqMen.Nodes.Obs\NaSeqMen.Nodes.Obs.csproj" PluginName="NaSeqMen.Nodes.Obs" PluginTfm="net11.0" />
     <ExternalPluginProject Include="..\NaSeqMen.Nodes.Interception\NaSeqMen.Nodes.Interception.csproj" PluginName="NaSeqMen.Nodes.Interception" PluginTfm="net11.0-windows" />
     <ExternalPluginProject Include="..\NaSeqMen.Nodes.Windows\NaSeqMen.Nodes.Windows.csproj" PluginName="NaSeqMen.Nodes.Windows" PluginTfm="net11.0-windows" />
-    <ProjectReference Include="@(ExternalPluginProject)" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    <ProjectReference Include="@(ExternalPluginProject)">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>
+      <Private>false</Private>
+      <ExcludeAssets>all</ExcludeAssets>
+    </ProjectReference>
   </ItemGroup>
 
   <!-- Automatically stage external plugins into $(OutputPath)plugins\<PluginName>\ -->

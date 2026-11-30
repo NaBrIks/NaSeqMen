@@ -1,0 +1,151 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v0.1.0). Leave empty to use Directory.Build.props.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify version and extract CHANGELOG notes
+        shell: pwsh
+        run: |
+          $props = Get-Content 'Directory.Build.props' -Raw -Encoding UTF8
+          if ($props -notmatch '<VersionMajor>(\d+)</VersionMajor>' -or
+              $props -notmatch '<VersionMinor>(\d+)</VersionMinor>' -or
+              $props -notmatch '<VersionPatch[^>]*>(\d+)</VersionPatch>') {
+            Write-Host 'ERROR: Could not parse VersionMajor/VersionMinor/VersionPatch from Directory.Build.props' -ForegroundColor Red
+            exit 1
+          }
+          $maj = [regex]::Match($props, '<VersionMajor>(\d+)</VersionMajor>').Groups[1].Value
+          $min = [regex]::Match($props, '<VersionMinor>(\d+)</VersionMinor>').Groups[1].Value
+          $pat = [regex]::Match($props, '<VersionPatch[^>]*>(\d+)</VersionPatch>').Groups[1].Value
+          $propsVer = "$maj.$min.$pat"
+          $expectedTag = "v$propsVer"
+
+          $refTag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') {
+            $inp = '${{ github.event.inputs.tag }}'.Trim()
+            if ($inp) { $inp } else { $expectedTag }
+          } else {
+            '${{ github.ref_name }}'
+          }
+
+          if ($refTag -ne $expectedTag) {
+            Write-Host "ERROR: Tag '$refTag' does not match Directory.Build.props version '$expectedTag'." -ForegroundColor Red
+            exit 1
+          }
+
+          $changelog = Get-Content 'CHANGELOG.md' -Raw -Encoding UTF8
+          $sections = [regex]::Split($changelog, '(?m)^##\s+')
+          $matched = $sections | Where-Object { ($_ -split "\r?\n", 2)[0].Trim() -eq $propsVer } | Select-Object -First 1
+          if (-not $matched) {
+            Write-Host "ERROR: CHANGELOG.md has no section '## $propsVer'." -ForegroundColor Red
+            exit 1
+          }
+
+          $body = ($matched -split "\r?\n", 2)[1]
+          if ([string]::IsNullOrWhiteSpace($body)) {
+            Write-Host "ERROR: CHANGELOG.md section '## $propsVer' is empty." -ForegroundColor Red
+            exit 1
+          }
+
+          New-Item -ItemType Directory -Force -Path '.publish' | Out-Null
+          Set-Content -LiteralPath '.publish\release-notes.md' -Value $body.Trim() -Encoding UTF8
+          "RELEASE_VERSION=$propsVer" >> $env:GITHUB_ENV
+          "RELEASE_TAG=$expectedTag" >> $env:GITHUB_ENV
+          Write-Host "Verified release $expectedTag ($propsVer)."
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Check frontend JS syntax
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path 'src\NaSeqMen.Host\wwwroot\js' -Filter '*.js' | ForEach-Object {
+            node --check $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Publish Portable ZIP and Inno Setup Installer
+        shell: pwsh
+        run: ./scripts/Publish-Release.ps1 -Version $env:RELEASE_VERSION
+
+      - name: Smoke-test extracted Portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = ".publish\release\NaSeqMen-v$env:RELEASE_VERSION-win-x64-portable.zip"
+          $tmp = Join-Path $env:RUNNER_TEMP 'naseqmen-smoke'
+          if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+          Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
+
+          $psi = [System.Diagnostics.ProcessStartInfo]::new((Join-Path $tmp 'NaSeqMen.Host.exe'), '--no-tray')
+          $psi.WorkingDirectory = $tmp
+          $psi.Environment['NASEQMEN_PORT'] = '17992'
+          $proc = [System.Diagnostics.Process]::Start($psi)
+
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Milliseconds 300
+              try {
+                $plugins = Invoke-RestMethod -NoProxy 'http://127.0.0.1:17992/api/plugins'
+                $ready = $true
+                break
+              } catch {}
+            }
+            if (-not $ready) { throw 'Published Host failed to start' }
+            if (($plugins.plugins | Where-Object { $_.error })) { throw 'Plugin load errors detected' }
+            if ($plugins.plugins.Count -lt 6) { throw "Expected 6 plugins/modules, got $($plugins.plugins.Count)" }
+
+            $cat = Invoke-RestMethod -NoProxy 'http://127.0.0.1:17992/api/catalog?lang=ru'
+            if ($cat.Count -ne 18) { throw "Expected 18 nodes, got $($cat.Count)" }
+
+            $doc = Invoke-RestMethod -NoProxy 'http://127.0.0.1:17992/api/docs/interception.hub?lang=ru'
+            if ($doc.isAutoGenerated -or $doc.isFallback) { throw 'Expected native RU docs' }
+
+            Write-Host 'Portable ZIP smoke test passed!'
+          } finally {
+            if ($proc -and -not $proc.HasExited) { $proc.Kill($true); $proc.WaitForExit(3000) | Out-Null }
+          }
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: NaSeqMen-${{ env.RELEASE_TAG }}-win-x64
+          path: .publish/release/*
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: NaSeqMen ${{ env.RELEASE_TAG }}
+          body_path: .publish/release-notes.md
+          generate_release_notes: false
+          files: |
+            .publish/release/NaSeqMen-v*-win-x64-portable.zip
+            .publish/release/NaSeqMen-v*-win-x64-setup.exe
+            .publish/release/SHA256SUMS.txt

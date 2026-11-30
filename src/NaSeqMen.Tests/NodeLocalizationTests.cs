@@ -87,7 +87,8 @@ internal static class NodeLocalizationTests
         }
 
         // Also verify staged Host output has external locales folders for plugins and built-ins
-        var hostBin = Path.Combine(srcRoot, "NaSeqMen.Host", "bin", "Debug", "net11.0-windows");
+        var configDir = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)).Parent?.Name ?? "Debug";
+        var hostBin = Path.Combine(srcRoot, "NaSeqMen.Host", "bin", configDir, "net11.0-windows");
         Assert.True(File.Exists(Path.Combine(hostBin, "plugins", "NaSeqMen.Nodes.Interception", "locales", "ru", "interception.hotkey-switch.md")),
             "Expected staged external RU doc in plugins/NaSeqMen.Nodes.Interception/locales/ru/");
         Assert.True(File.Exists(Path.Combine(hostBin, "locales", "NaSeqMen.Nodes.Basic", "ru", "strings.json")),

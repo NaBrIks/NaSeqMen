@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using NaSeqMen.Core.Graph;
@@ -28,25 +29,49 @@ registry.RegisterPlugin(new BasicNodesPlugin(), source: "built-in");
 registry.RegisterPlugin(new ControlsNodesPlugin(), source: "built-in");
 registry.RegisterPlugin(new ScriptingNodesPlugin(), source: "built-in");
 
-// Dynamically discovered external plugins from <AppDir>\plugins\
+// Dynamically discovered external plugins from <AppDir>\plugins\ (plus %APPDATA%\NaSeqMen\plugins\ when installed)
 var pluginsDir = Environment.GetEnvironmentVariable("NASEQMEN_PLUGINS_DIR")
     ?? Path.Combine(AppContext.BaseDirectory, "plugins");
 PluginLoader.LoadFromDirectory(pluginsDir, registry);
 
-var workspacePath = Path.Combine(AppContext.BaseDirectory, "workspace.json");
-var repoRootLocal = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", "..", "local"));
-if (Directory.Exists(repoRootLocal))
+var appDataDir = Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+    "NaSeqMen");
+var userPluginsDir = Path.Combine(appDataDir, "plugins");
+if (Directory.Exists(userPluginsDir) &&
+    !string.Equals(Path.GetFullPath(userPluginsDir), Path.GetFullPath(pluginsDir), StringComparison.OrdinalIgnoreCase))
 {
-    workspacePath = Path.Combine(repoRootLocal, "workspace-v2.json");
+    PluginLoader.LoadFromDirectory(userPluginsDir, registry);
+}
+
+var isPortable = File.Exists(Path.Combine(AppContext.BaseDirectory, "portable.mode"));
+var repoRootLocal = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", "..", "local"));
+var workspacePath = Environment.GetEnvironmentVariable("NASEQMEN_WORKSPACE");
+if (string.IsNullOrWhiteSpace(workspacePath))
+{
+    if (Directory.Exists(repoRootLocal))
+    {
+        workspacePath = Path.Combine(repoRootLocal, "workspace-v2.json");
+    }
+    else if (isPortable)
+    {
+        workspacePath = Path.Combine(AppContext.BaseDirectory, "workspace.json");
+    }
+    else
+    {
+        Directory.CreateDirectory(appDataDir);
+        workspacePath = Path.Combine(appDataDir, "workspace.json");
+    }
 }
 
 var store = new WorkspaceStore(workspacePath);
 var engine = new FlowEngine(registry);
 var devProjectsRoot = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, ".."));
+var hasDevSlnx = File.Exists(Path.Combine(devProjectsRoot, "NaSeqMen.slnx"));
 var localization = new NodeLocalizationService(
     registry,
     AppContext.BaseDirectory,
-    Directory.Exists(devProjectsRoot) ? devProjectsRoot : null);
+    hasDevSlnx ? devProjectsRoot : null);
 
 builder.Services.AddSingleton(registry);
 builder.Services.AddSingleton(localization);
@@ -63,11 +88,30 @@ var initialWorkspace = await store.LoadOrCreateDefaultAsync();
 await engine.DeployAsync(initialWorkspace);
 
 var noTray = args.Any(a => string.Equals(a, "--no-tray", StringComparison.OrdinalIgnoreCase));
+var noBrowser = noTray ||
+    args.Any(a => string.Equals(a, "--no-browser", StringComparison.OrdinalIgnoreCase)) ||
+    string.Equals(Environment.GetEnvironmentVariable("NASEQMEN_NO_BROWSER"), "1", StringComparison.OrdinalIgnoreCase);
+
 TrayHost? tray = null;
 if (!noTray)
 {
     tray = new TrayHost(editorUrl, engine, () => app.Lifetime.StopApplication());
     tray.Start();
+}
+
+if (!noBrowser)
+{
+    app.Lifetime.ApplicationStarted.Register(() =>
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = editorUrl, UseShellExecute = true });
+        }
+        catch
+        {
+            // Ignore shell open errors
+        }
+    });
 }
 
 app.UseDefaultFiles();

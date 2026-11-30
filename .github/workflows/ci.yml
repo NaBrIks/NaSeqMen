@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Check frontend JS syntax
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path 'src\NaSeqMen.Host\wwwroot\js' -Filter '*.js' | ForEach-Object {
+            node --check $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          Write-Host 'All frontend JS files passed syntax check.'
+
+      - name: Restore solution
+        run: dotnet restore src/NaSeqMen.slnx
+
+      - name: Build solution (Release)
+        run: dotnet build src/NaSeqMen.slnx -c Release --no-restore --nologo
+
+      - name: Run automated test suite
+        run: dotnet run --project src/NaSeqMen.Tests/NaSeqMen.Tests.csproj -c Release --no-build
