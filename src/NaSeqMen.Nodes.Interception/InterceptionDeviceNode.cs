@@ -1,4 +1,5 @@
 using System.Text.Json;
+using NaSeqMen.Core.Devices;
 using NaSeqMen.Core.Messages;
 using NaSeqMen.Core.Nodes;
 
@@ -148,6 +149,7 @@ public sealed class InterceptionDeviceNode : NodeBase
     };
 
     private IDisposable? _subscription;
+    private IDisposable? _deviceMonitorSub;
     private string _defaultAction = "pass";
     private string _dllPath = string.Empty;
     private int _resolvedSlot;
@@ -172,6 +174,13 @@ public sealed class InterceptionDeviceNode : NodeBase
 
         if (_active)
         {
+            _deviceMonitorSub = Context.DeviceMonitor.Subscribe(
+                DeviceChangeCategory.InputDevices,
+                evt => InterceptionDriverService.Instance.HandleHotPlugEvent(
+                    evt,
+                    string.IsNullOrEmpty(_dllPath) ? null : _dllPath),
+                TimeSpan.FromMilliseconds(600));
+
             var cfg = new InterceptionSubscriptionConfig
             {
                 NodeId = Context.NodeId,
@@ -205,6 +214,8 @@ public sealed class InterceptionDeviceNode : NodeBase
     public override Task StopAsync(CancellationToken cancellationToken)
     {
         InterceptionDriverService.Instance.StateChanged -= OnServiceStateChanged;
+        _deviceMonitorSub?.Dispose();
+        _deviceMonitorSub = null;
         _subscription?.Dispose();
         _subscription = null;
         _resolvedSlot = 0;
@@ -276,6 +287,12 @@ public sealed class InterceptionDeviceNode : NodeBase
             case "refreshDevices":
                 PublishState(refreshDevices: true);
                 break;
+            case "reconnect":
+                InterceptionDriverService.Instance.Reconnect(
+                    string.IsNullOrEmpty(_dllPath) ? null : _dllPath,
+                    recreateContext: true);
+                PublishState(refreshDevices: false);
+                break;
             case "panicRelease":
                 InterceptionDriverService.Instance.EmergencyReleaseAllFilters();
                 PublishState(refreshDevices: false);
@@ -303,6 +320,20 @@ public sealed class InterceptionDeviceNode : NodeBase
             string.IsNullOrEmpty(_dllPath) ? null : _dllPath,
             refreshDevices);
 
+        if (_active)
+        {
+            var bound = InterceptionDriverService.Instance.GetBoundSlotsForNode(Context.NodeId);
+            _resolvedSlot = bound.TryGetValue("out", out var slot) ? slot : 0;
+            _resolvedHardwareId = _resolvedSlot > 0
+                ? snapshot.Devices.FirstOrDefault(d => d.Slot == _resolvedSlot)?.HardwareId ?? string.Empty
+                : string.Empty;
+        }
+        else
+        {
+            _resolvedSlot = 0;
+            _resolvedHardwareId = string.Empty;
+        }
+
         var status = snapshot.PanicTriggered
             ? "PANIC: released"
             : !_active
@@ -311,7 +342,7 @@ public sealed class InterceptionDeviceNode : NodeBase
                     ? "driver unavailable"
                     : _resolvedSlot > 0
                         ? $"hooked slot {_resolvedSlot}"
-                        : "no device match";
+                        : "waiting for device";
 
         Context.ReportStatus(status);
         PublishWidgetState(new
@@ -322,6 +353,7 @@ public sealed class InterceptionDeviceNode : NodeBase
             loadedLibraryPath = snapshot.LoadedLibraryPath,
             lastError = snapshot.LastError,
             panicTriggered = snapshot.PanicTriggered,
+            configuredChannels = _active ? 1 : 0,
             resolvedSlot = _resolvedSlot,
             resolvedHardwareId = _resolvedHardwareId,
             devices = snapshot.Devices,
@@ -331,6 +363,8 @@ public sealed class InterceptionDeviceNode : NodeBase
     public override ValueTask DisposeAsync()
     {
         InterceptionDriverService.Instance.StateChanged -= OnServiceStateChanged;
+        _deviceMonitorSub?.Dispose();
+        _deviceMonitorSub = null;
         _subscription?.Dispose();
         _subscription = null;
         return ValueTask.CompletedTask;

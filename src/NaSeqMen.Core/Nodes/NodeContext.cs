@@ -1,4 +1,5 @@
 using System.Text.Json;
+using NaSeqMen.Core.Devices;
 using NaSeqMen.Core.Messages;
 using NaSeqMen.Core.Telemetry;
 
@@ -22,7 +23,8 @@ public sealed class NodeContext
         Func<string, string, FlowMessage, CancellationToken, Task> emitFunc,
         Action<DebugEntry> debugAction,
         Action<string, string?> statusAction,
-        Action<string, object>? widgetAction = null)
+        Action<string, object>? widgetAction = null,
+        IDeviceChangeMonitor? deviceMonitor = null)
     {
         NodeId = nodeId;
         FlowId = flowId;
@@ -32,12 +34,14 @@ public sealed class NodeContext
         _debugAction = debugAction;
         _statusAction = statusAction;
         _widgetAction = widgetAction ?? ((_, _) => { });
+        DeviceMonitor = deviceMonitor ?? NullDeviceChangeMonitor.Instance;
     }
 
     public string NodeId { get; }
     public string FlowId { get; }
     public string Title { get; }
     public IReadOnlyDictionary<string, JsonElement> Parameters { get; }
+    public IDeviceChangeMonitor DeviceMonitor { get; }
 
     public Task EmitAsync(string outputPortId, FlowMessage message, CancellationToken cancellationToken = default)
         => _emitFunc(NodeId, outputPortId, message, cancellationToken);

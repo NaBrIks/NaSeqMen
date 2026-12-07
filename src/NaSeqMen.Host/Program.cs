@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using NaSeqMen.Core.Devices;
 using NaSeqMen.Core.Graph;
 using NaSeqMen.Engine;
+using NaSeqMen.Engine.Devices;
 using NaSeqMen.Host;
 using NaSeqMen.Nodes.Basic;
 using NaSeqMen.Nodes.Controls;
@@ -64,8 +66,9 @@ if (string.IsNullOrWhiteSpace(workspacePath))
     }
 }
 
+using var deviceMonitor = new WindowsDeviceChangeMonitor();
 var store = new WorkspaceStore(workspacePath);
-var engine = new FlowEngine(registry);
+var engine = new FlowEngine(registry, deviceMonitor);
 var devProjectsRoot = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, ".."));
 var hasDevSlnx = File.Exists(Path.Combine(devProjectsRoot, "NaSeqMen.slnx"));
 var localization = new NodeLocalizationService(
@@ -74,6 +77,7 @@ var localization = new NodeLocalizationService(
     hasDevSlnx ? devProjectsRoot : null);
 
 builder.Services.AddSingleton(registry);
+builder.Services.AddSingleton<IDeviceChangeMonitor>(deviceMonitor);
 builder.Services.AddSingleton(localization);
 builder.Services.AddSingleton(store);
 builder.Services.AddSingleton(engine);

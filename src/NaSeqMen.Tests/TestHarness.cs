@@ -1,4 +1,5 @@
 using System.Text.Json;
+using NaSeqMen.Core.Devices;
 using NaSeqMen.Core.Graph;
 using NaSeqMen.Engine;
 using NaSeqMen.Nodes.Basic;
@@ -74,7 +75,8 @@ internal static class TestHarness
         return registry;
     }
 
-    public static FlowEngine CreateEngine() => new(CreateFullRegistry());
+    public static FlowEngine CreateEngine(IDeviceChangeMonitor? deviceMonitor = null)
+        => new(CreateFullRegistry(), deviceMonitor);
 
     public static Dictionary<string, JsonElement> Params(params (string Key, object? Value)[] items)
     {

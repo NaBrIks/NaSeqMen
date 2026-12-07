@@ -11,6 +11,7 @@ internal static class Program
         var suites = new (string SuiteName, IReadOnlyList<(string Name, Func<Task> Run)> Tests)[]
         {
             ("InterceptionLoopTests", InterceptionLoopTests.GetTests()),
+            ("DeviceHotPlugTests", DeviceHotPlugTests.GetTests()),
             ("HotkeySwitchTests", HotkeySwitchTests.GetTests()),
             ("ObsAndControlsTests", ObsAndControlsTests.GetTests()),
             ("ScriptingAndControlsTests", ScriptingAndControlsTests.GetTests()),

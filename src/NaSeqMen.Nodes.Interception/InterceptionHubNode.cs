@@ -1,4 +1,5 @@
 using System.Text.Json;
+using NaSeqMen.Core.Devices;
 using NaSeqMen.Core.Messages;
 using NaSeqMen.Core.Nodes;
 
@@ -135,8 +136,10 @@ public sealed class InterceptionHubNode : NodeBase
 
     private readonly List<IDisposable> _subscriptions = new();
     private readonly Dictionary<string, int> _boundSlots = new(StringComparer.Ordinal);
+    private IDisposable? _deviceMonitorSub;
     private string _defaultAction = "pass";
     private string _dllPath = string.Empty;
+    private int _configuredChannels;
     private bool _active;
     private bool _monitorAll;
 
@@ -153,14 +156,24 @@ public sealed class InterceptionHubNode : NodeBase
 
         InterceptionDriverService.Instance.StateChanged += OnServiceStateChanged;
         _boundSlots.Clear();
+        _configuredChannels = 0;
 
         if (_active)
         {
+            _deviceMonitorSub = Context.DeviceMonitor.Subscribe(
+                DeviceChangeCategory.InputDevices,
+                evt => InterceptionDriverService.Instance.HandleHotPlugEvent(
+                    evt,
+                    string.IsNullOrEmpty(_dllPath) ? null : _dllPath),
+                TimeSpan.FromMilliseconds(600));
+
             foreach (var (portId, filterKey, kind) in Channels)
             {
                 var rawFilter = GetString(filterKey, "").Trim();
                 if (string.IsNullOrEmpty(rawFilter))
                     continue;
+
+                _configuredChannels++;
 
                 var (hwidFilter, instanceIndex, explicitSlot) = ParseChannelFilter(rawFilter);
                 var cfg = new InterceptionSubscriptionConfig
@@ -246,6 +259,12 @@ public sealed class InterceptionHubNode : NodeBase
             case "refreshDevices":
                 PublishState(refreshDevices: true);
                 break;
+            case "reconnect":
+                InterceptionDriverService.Instance.Reconnect(
+                    string.IsNullOrEmpty(_dllPath) ? null : _dllPath,
+                    recreateContext: true);
+                PublishState(refreshDevices: false);
+                break;
             case "panicRelease":
                 InterceptionDriverService.Instance.EmergencyReleaseAllFilters();
                 PublishState(refreshDevices: false);
@@ -267,6 +286,13 @@ public sealed class InterceptionHubNode : NodeBase
             string.IsNullOrEmpty(_dllPath) ? null : _dllPath,
             refreshDevices);
 
+        _boundSlots.Clear();
+        if (_active)
+        {
+            foreach (var kv in InterceptionDriverService.Instance.GetBoundSlotsForNode(Context.NodeId))
+                _boundSlots[kv.Key] = kv.Value;
+        }
+
         var status = snapshot.PanicTriggered
             ? "PANIC: released"
             : !_active
@@ -275,7 +301,9 @@ public sealed class InterceptionHubNode : NodeBase
                     ? "driver unavailable"
                     : _monitorAll
                         ? $"hooked: ALL ({_boundSlots.Count} ch)"
-                        : $"hooked: {_boundSlots.Count} ch";
+                        : _configuredChannels > 0 && _boundSlots.Count == 0
+                            ? "waiting for device"
+                            : $"hooked: {_boundSlots.Count} ch";
 
         Context.ReportStatus(status);
         PublishWidgetState(new
@@ -287,6 +315,7 @@ public sealed class InterceptionHubNode : NodeBase
             loadedLibraryPath = snapshot.LoadedLibraryPath,
             lastError = snapshot.LastError,
             panicTriggered = snapshot.PanicTriggered,
+            configuredChannels = _configuredChannels,
             boundSlots = _boundSlots,
             devices = snapshot.Devices,
         });
@@ -295,6 +324,8 @@ public sealed class InterceptionHubNode : NodeBase
     private void CleanupSubscriptions()
     {
         InterceptionDriverService.Instance.StateChanged -= OnServiceStateChanged;
+        _deviceMonitorSub?.Dispose();
+        _deviceMonitorSub = null;
         foreach (var sub in _subscriptions)
             sub.Dispose();
         _subscriptions.Clear();

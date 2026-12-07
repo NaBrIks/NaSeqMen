@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Threading.Channels;
+using NaSeqMen.Core.Devices;
 using NaSeqMen.Core.Graph;
 using NaSeqMen.Core.Messages;
 using NaSeqMen.Core.Nodes;
@@ -14,6 +15,7 @@ public sealed class FlowEngine : IAsyncDisposable
     private const int MaxDebugHistory = 200;
 
     private readonly NodeRegistry _registry;
+    private readonly IDeviceChangeMonitor _deviceMonitor;
     private readonly SemaphoreSlim _deployLock = new(1, 1);
     private readonly ConcurrentDictionary<Guid, Channel<EngineStreamEvent>> _subscribers = new();
     private readonly ConcurrentQueue<DebugEntry> _debugHistory = new();
@@ -29,9 +31,10 @@ public sealed class FlowEngine : IAsyncDisposable
     private sealed record RunningNode(string FlowId, NodeInstance Instance, INode Node);
     private sealed record EdgeBinding(string FlowId, EdgeConnection Edge);
 
-    public FlowEngine(NodeRegistry registry)
+    public FlowEngine(NodeRegistry registry, IDeviceChangeMonitor? deviceMonitor = null)
     {
         _registry = registry;
+        _deviceMonitor = deviceMonitor ?? NullDeviceChangeMonitor.Instance;
     }
 
     public WorkspaceDocument CurrentWorkspace => _workspace;
@@ -109,7 +112,8 @@ public sealed class FlowEngine : IAsyncDisposable
                         emitFunc: RouteMessageAsync,
                         debugAction: PublishDebug,
                         statusAction: ReportNodeStatus,
-                        widgetAction: PublishWidgetState);
+                        widgetAction: PublishWidgetState,
+                        deviceMonitor: _deviceMonitor);
 
                     await node.InitializeAsync(ctx, ct);
                     nodes[inst.Id] = new RunningNode(flow.Id, inst, node);

@@ -161,6 +161,7 @@ const NodeWidgets = {
       </div>
       <div class="ic-actions">
         <button type="button" class="mini-btn ic-scan">${t("ic.scan")}</button>
+        <button type="button" class="mini-btn ic-reconnect" title="${t("ic.reconnectTitle")}">${t("ic.reconnect")}</button>
         ${isHub ? `<button type="button" class="mini-btn ic-all-ports${showAllActive ? " is-active" : ""}" title="Toggle showing all 20 KB/Mouse sockets vs assigned/wired only">${showAllActive ? t("ic.activeOnly") : t("ic.all20")}</button>` : ""}
         <button type="button" class="mini-btn danger ic-panic" title="Emergency release all filters">${t("ic.release")}</button>
       </div>
@@ -168,6 +169,10 @@ const NodeWidgets = {
     host.querySelector(".ic-scan").addEventListener("click", (e) => {
       e.stopPropagation();
       interactFn(node.id, "refreshDevices");
+    });
+    host.querySelector(".ic-reconnect").addEventListener("click", (e) => {
+      e.stopPropagation();
+      interactFn(node.id, "reconnect");
     });
     const toggleBtn = host.querySelector(".ic-all-ports");
     if (toggleBtn) {
@@ -277,19 +282,27 @@ const NodeWidgets = {
     } else if (kind === "interception-device") {
       const dot = host.querySelector(".ic-dot");
       const txt = host.querySelector(".ic-text");
+      const chCount = Object.keys(state.boundSlots || {}).length;
+      const isWaiting = Boolean(
+        state.driverAvailable &&
+        state.active &&
+        !state.panicTriggered &&
+        ((state.mode === "hub" && !state.monitorAll && (state.configuredChannels || 0) > 0 && chCount === 0) ||
+         (state.mode !== "hub" && !(state.resolvedSlot > 0)))
+      );
       if (dot) {
-        dot.classList.toggle("ok", Boolean(state.driverAvailable && state.active && !state.panicTriggered));
-        dot.classList.toggle("err", Boolean(state.panicTriggered || (!state.driverAvailable && state.active)));
+        dot.classList.toggle("ok", Boolean(state.driverAvailable && state.active && !state.panicTriggered && !isWaiting));
+        dot.classList.toggle("err", Boolean(state.panicTriggered || (!state.driverAvailable && state.active) || isWaiting));
       }
       if (txt) {
         if (state.panicTriggered) txt.textContent = "PANIC: Released";
         else if (!state.driverAvailable) txt.textContent = t("ic.dllMissing");
+        else if (isWaiting) txt.textContent = t("ic.waitingDevice");
         else if (state.mode === "hub" && state.active) {
-          const chCount = Object.keys(state.boundSlots || {}).length;
           txt.textContent = state.monitorAll ? `Hooked: ALL (${chCount} ch)` : `Hooked: ${chCount} ch`;
         }
         else if (state.resolvedSlot > 0) txt.textContent = `Hooked slot #${state.resolvedSlot}`;
-        else if (state.active) txt.textContent = "Driver OK (unmatched)";
+        else if (state.active) txt.textContent = t("ic.waitingDevice");
         else txt.textContent = `Driver OK (${(state.devices || []).length} dev)`;
       }
 

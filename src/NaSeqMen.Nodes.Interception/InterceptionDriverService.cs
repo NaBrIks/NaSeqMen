@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using NaSeqMen.Core.Devices;
 using NaSeqMen.Core.Messages;
 
 namespace NaSeqMen.Nodes.Interception;
@@ -29,6 +30,7 @@ public sealed partial class InterceptionDriverService
     private nint _activeContext;
     private volatile bool _filtersDirty;
     private volatile bool _panicTriggered;
+    private long _lastHotPlugTicks;
 
     // Panic combo (Ctrl+Alt+Pause) modifier tracking on the driver loop thread.
     private bool _lCtrlDown;
@@ -282,6 +284,72 @@ public sealed partial class InterceptionDriverService
         }
 
         StateChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Re-enumerates Interception device slots, optionally recreates the driver context,
+    /// re-resolves all active channel subscriptions by HWID, and re-applies hardware filters.
+    /// </summary>
+    public void Reconnect(string? dllPath = null, bool recreateContext = true)
+    {
+        lock (_gate)
+        {
+            if (_subscriptions.Count > 0)
+            {
+                if (recreateContext)
+                {
+                    StopWorkerLocked();
+                    CancelAllPendingDecisions();
+                }
+
+                EnsureBackendLocked(dllPath);
+                EnumerateDevices(dllPath);
+                ResolveAllSubscriptionsLocked();
+                _filtersDirty = true;
+
+                if (_subscriptions.Any(s => s.ResolvedSlot > 0 || s.Config.MatchAllDevices))
+                    EnsureWorkerRunningLocked();
+            }
+            else
+            {
+                EnumerateDevices(dllPath);
+            }
+        }
+
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Handles a filtered OS hot-plug notification with short deduplication across multiple nodes.
+    /// </summary>
+    public void HandleHotPlugEvent(DeviceChangeEvent evt, string? dllPath = null)
+    {
+        if ((evt.Category & DeviceChangeCategory.InputDevices) == 0)
+            return;
+
+        var now = Environment.TickCount64;
+        var prev = Interlocked.Read(ref _lastHotPlugTicks);
+        if (now - prev < 250 || Interlocked.CompareExchange(ref _lastHotPlugTicks, now, prev) != prev)
+            return;
+
+        Reconnect(dllPath, recreateContext: true);
+    }
+
+    /// <summary>
+    /// Returns the currently resolved slot numbers indexed by output port ID for a given node.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> GetBoundSlotsForNode(string nodeId)
+    {
+        lock (_gate)
+        {
+            var dict = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var sub in _subscriptions)
+            {
+                if (string.Equals(sub.Config.NodeId, nodeId, StringComparison.Ordinal) && sub.ResolvedSlot > 0)
+                    dict[sub.Config.OutputPortId] = sub.ResolvedSlot;
+            }
+            return dict;
+        }
     }
 
     private void Unsubscribe(string subscriptionId)

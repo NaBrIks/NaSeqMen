@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.1
+
+System-wide USB/device hot-plug detection and automatic **Interception** recovery without redeploying flows.
+
+### What's Changed
+
+- **System-Wide Filtered Hot-Plug Monitor (`NaSeqMen.Core` / `NaSeqMen.Engine`):**
+  - Added `IDeviceChangeMonitor`, `DeviceChangeCategory`, `DeviceChangeEvent`, and `NodeContext.DeviceMonitor` so any core module or plugin can subscribe only to relevant hardware interface changes (`Hid`, `Keyboard`, `Mouse`, `SerialPort`, `UsbDevice`, `Audio`) with built-in per-subscription debouncing.
+  - Implemented `WindowsDeviceChangeMonitor` with targeted Win32 `RegisterDeviceNotificationW` device-interface GUID subscriptions instead of noisy generic `DBT_DEVNODES_CHANGED` broadcasts.
+- **Interception Automatic & Manual Reconnect (`NaSeqMen.Nodes.Interception`):**
+  - `InterceptionHubNode` and `InterceptionDeviceNode` automatically re-enumerate device slots, recreate the driver worker context, re-resolve HWID bindings, and re-apply hardware filters on USB unplug/replug without requiring a manual `Deploy`.
+  - Added a **`↻`** (Reconnect) button on `Interception Hub` and `Interception Device` node cards to manually force driver context & slot rebinding.
+  - Added explicit `Waiting for USB device…` / `Ожидание USB-устройства…` status indicator when configured devices are unplugged.
+- **Tests:** Added `DeviceHotPlugTests` verifying category filtering, debounce coalescing, hot-plug auto-rebind, and manual reconnect (30 automated tests passing).
+
 ## 0.1.0
 
 Initial public release of **NaSeqMen** — visual node-flow event, value, and action router for Windows on **.NET 11**.
