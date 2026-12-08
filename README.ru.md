@@ -111,6 +111,8 @@ dotnet run --project src\NaSeqMen.Host\NaSeqMen.Host.csproj
 
 ### Структура решения
 
+Откройте [NaSeqMen.semaps](NaSeqMen.semaps) в SeMaps, чтобы посмотреть компоненты приложения, обработку ввода Interception и переподключение устройств. Блоки схемы ссылаются на соответствующие исходники.
+
 ```text
 src/
   NaSeqMen.Core/                Контракты SDK (FlowMessage, INode, INodePlugin, дескрипторы)

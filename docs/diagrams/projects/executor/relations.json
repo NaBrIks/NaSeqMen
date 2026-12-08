@@ -1,0 +1,124 @@
+{
+  "contractVersion": 5,
+  "relations": [
+    {
+      "id": "r_editor_api",
+      "from": "e_editor",
+      "to": "e_api",
+      "type": "call",
+      "origin": "authored"
+    },
+    {
+      "id": "r_api_runtime",
+      "from": "e_api",
+      "to": "e_runtime",
+      "type": "call",
+      "origin": "authored"
+    },
+    {
+      "id": "r_api_config",
+      "from": "e_api",
+      "to": "e_config",
+      "type": "storage",
+      "origin": "authored"
+    },
+    {
+      "id": "r_runtime_trace",
+      "from": "e_runtime",
+      "to": "e_trace",
+      "type": "event",
+      "origin": "authored"
+    },
+    {
+      "id": "r_trace_api",
+      "from": "e_trace",
+      "to": "e_api",
+      "type": "data-flow",
+      "origin": "authored"
+    },
+    {
+      "id": "r_runtime_registry",
+      "from": "e_runtime",
+      "to": "e_registry",
+      "type": "call",
+      "origin": "authored"
+    },
+    {
+      "id": "r_loader_registry",
+      "from": "e_loader",
+      "to": "e_registry",
+      "type": "call",
+      "origin": "authored"
+    },
+    {
+      "id": "r_loader_core",
+      "from": "e_loader",
+      "to": "e_core",
+      "type": "depends",
+      "origin": "authored"
+    },
+    {
+      "id": "r_runtime_obs",
+      "from": "e_runtime",
+      "to": "e_obs",
+      "type": "data-flow",
+      "origin": "authored"
+    },
+    {
+      "id": "r_input_live",
+      "from": "e_input",
+      "to": "e_live",
+      "type": "data-flow",
+      "origin": "authored"
+    },
+    {
+      "id": "r_live_service",
+      "from": "e_live",
+      "to": "e_driver_service",
+      "type": "data-flow",
+      "origin": "authored"
+    },
+    {
+      "id": "r_service_hub",
+      "from": "e_driver_service",
+      "to": "e_hub",
+      "type": "event",
+      "origin": "authored"
+    },
+    {
+      "id": "r_monitor_hub",
+      "from": "e_device_monitor",
+      "to": "e_hub",
+      "type": "event",
+      "origin": "authored"
+    },
+    {
+      "id": "r_hub_runtime",
+      "from": "e_hub",
+      "to": "e_runtime",
+      "type": "data-flow",
+      "origin": "authored"
+    },
+    {
+      "id": "r_hub_service",
+      "from": "e_hub",
+      "to": "e_driver_service",
+      "type": "call",
+      "origin": "authored"
+    },
+    {
+      "id": "r_service_live",
+      "from": "e_driver_service",
+      "to": "e_live",
+      "type": "call",
+      "origin": "authored"
+    },
+    {
+      "id": "r_live_os",
+      "from": "e_live",
+      "to": "e_os_delivery",
+      "type": "data-flow",
+      "origin": "authored"
+    }
+  ]
+}

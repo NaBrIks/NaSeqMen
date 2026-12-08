@@ -1,0 +1,333 @@
+{
+  "contractVersion": 5,
+  "language": "en",
+  "entries": {
+    "axis_component": {
+      "name": {
+        "v": "Application components",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "axis_input": {
+      "name": {
+        "v": "Input processing",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "v_executor": {
+      "name": {
+        "v": "NaSeqMen architecture",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "v_interception": {
+      "name": {
+        "v": "Interception and hot-plug",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "e_editor": {
+      "name": {
+        "v": "Browser editor",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      },
+      "description": {
+        "v": "Loads the catalog and flows over HTTP. Subscribes to engine events over SSE.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "e_api": {
+      "name": {
+        "v": "NaSeqMen.Host",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      },
+      "description": {
+        "v": "Serves the loopback API and editor. Deploy applies the graph through FlowEngine and saves it.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "e_runtime": {
+      "name": {
+        "v": "FlowEngine",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      },
+      "description": {
+        "v": "Creates nodes from the registry, connects their ports and delivers FlowMessage instances to the routed inputs.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "e_config": {
+      "name": {
+        "v": "WorkspaceStore",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      },
+      "description": {
+        "v": "Reads and writes JSON containing flows, nodes, wires and parameters.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "e_core": {
+      "name": {
+        "v": "Core contracts",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      },
+      "description": {
+        "v": "Define nodes, ports and messages. The registry and external plugins share these types.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "e_trace": {
+      "name": {
+        "v": "Engine events",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      },
+      "description": {
+        "v": "Routing events, diagnostics, node status and widget values reach the editor through /api/events.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "e_registry": {
+      "name": {
+        "v": "NodeRegistry",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      },
+      "description": {
+        "v": "Registers node types and creates instances by type ID.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "e_loader": {
+      "name": {
+        "v": "PluginLoader",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      },
+      "description": {
+        "v": "Loads external plugins from directories into separate AssemblyLoadContext instances that share NaSeqMen.Core.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "e_obs": {
+      "name": {
+        "v": "OBS plugin",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      },
+      "description": {
+        "v": "The OBS node sends requests and publishes WebSocket v5 events to the graph.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "e_device_monitor": {
+      "name": {
+        "v": "Windows device monitor",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      },
+      "description": {
+        "v": "Receives WM_DEVICECHANGE. DeviceChangeHub delivers notifications with category filters and debounce.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "e_input": {
+      "name": {
+        "v": "Keyboards and mice",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      },
+      "description": {
+        "v": "Input devices presented as slots by the Interception driver.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "e_live": {
+      "name": {
+        "v": "Interception driver",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      },
+      "description": {
+        "v": "The managed wrapper calls the installed DLL ABI to manage contexts, filters and input packets.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "e_hub": {
+      "name": {
+        "v": "Interception Hub",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      },
+      "description": {
+        "v": "Maps selected devices to output ports. The return input passes the packet decision back to the service.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "e_driver_service": {
+      "name": {
+        "v": "Interception service",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      },
+      "description": {
+        "v": "Manages subscriptions and filters. On hot-plug it enumerates slots, resolves Hardware ID bindings and reapplies filters.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "e_os_delivery": {
+      "name": {
+        "v": "Windows input",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      },
+      "description": {
+        "v": "Receives the forwarded or generated packet according to the running flow's decision.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "r_editor_api": {
+      "name": {
+        "v": "HTTP and SSE subscription",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "r_api_runtime": {
+      "name": {
+        "v": "Deploy and controls",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "r_api_config": {
+      "name": {
+        "v": "Load and save",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "r_runtime_trace": {
+      "name": {
+        "v": "Publish events",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "r_trace_api": {
+      "name": {
+        "v": "SSE stream",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "r_runtime_registry": {
+      "name": {
+        "v": "Node factories",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "r_loader_registry": {
+      "name": {
+        "v": "Register plugins",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "r_loader_core": {
+      "name": {
+        "v": "Shared SDK types",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "r_runtime_obs": {
+      "name": {
+        "v": "OBS requests and events",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "r_input_live": {
+      "name": {
+        "v": "Device packets",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "r_live_service": {
+      "name": {
+        "v": "Slots and packets",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "r_service_hub": {
+      "name": {
+        "v": "Channel event",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "r_monitor_hub": {
+      "name": {
+        "v": "Arrival and removal",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "r_hub_runtime": {
+      "name": {
+        "v": "FlowMessage and return port",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "r_hub_service": {
+      "name": {
+        "v": "Subscribe, decide and rebind",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "r_service_live": {
+      "name": {
+        "v": "Context, filters and send",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    },
+    "r_live_os": {
+      "name": {
+        "v": "Deliver input",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "authored"
+      }
+    }
+  }
+}

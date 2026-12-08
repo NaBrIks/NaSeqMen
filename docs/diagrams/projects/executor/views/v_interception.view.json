@@ -1,0 +1,64 @@
+{
+  "id": "v_interception",
+  "project": "executor",
+  "axis": "axis_input",
+  "placements": [
+    {
+      "entity": "e_input",
+      "parent": null,
+      "x": 0,
+      "y": 120,
+      "width": 210,
+      "height": 60
+    },
+    {
+      "entity": "e_live",
+      "parent": null,
+      "x": 260,
+      "y": 120,
+      "width": 210,
+      "height": 60
+    },
+    {
+      "entity": "e_driver_service",
+      "parent": null,
+      "x": 520,
+      "y": 120,
+      "width": 210,
+      "height": 60
+    },
+    {
+      "entity": "e_hub",
+      "parent": null,
+      "x": 780,
+      "y": 120,
+      "width": 210,
+      "height": 60
+    },
+    {
+      "entity": "e_runtime",
+      "parent": null,
+      "x": 1040,
+      "y": 120,
+      "width": 210,
+      "height": 60
+    },
+    {
+      "entity": "e_device_monitor",
+      "parent": null,
+      "x": 780,
+      "y": 0,
+      "width": 210,
+      "height": 60
+    },
+    {
+      "entity": "e_os_delivery",
+      "parent": null,
+      "x": 260,
+      "y": 260,
+      "width": 210,
+      "height": 60
+    }
+  ],
+  "routing": "orthogonal"
+}

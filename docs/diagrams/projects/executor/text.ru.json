@@ -1,0 +1,435 @@
+{
+  "contractVersion": 5,
+  "language": "ru",
+  "entries": {
+    "axis_component": {
+      "name": {
+        "v": "Компоненты приложения",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "4f43b82b"
+      }
+    },
+    "axis_input": {
+      "name": {
+        "v": "Обработка ввода",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "c8e004a2"
+      }
+    },
+    "v_executor": {
+      "name": {
+        "v": "Архитектура NaSeqMen",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "03943694"
+      }
+    },
+    "v_interception": {
+      "name": {
+        "v": "Перехват и переподключение",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "6126a46a"
+      }
+    },
+    "e_editor": {
+      "name": {
+        "v": "Редактор в браузере",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "30abe530"
+      },
+      "description": {
+        "v": "Получает каталог и схемы через HTTP. Подписывается на события исполнения по SSE.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "93cf26b0"
+      }
+    },
+    "e_api": {
+      "name": {
+        "v": "NaSeqMen.Host",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "8d90690b"
+      },
+      "description": {
+        "v": "Публикует локальный API и редактор. При Deploy применяет схему через FlowEngine и сохраняет её.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "df83195c"
+      }
+    },
+    "e_runtime": {
+      "name": {
+        "v": "FlowEngine",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "c4aea40b"
+      },
+      "description": {
+        "v": "Создаёт экземпляры узлов из реестра, строит маршруты по портам и доставляет FlowMessage подписанным входам.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "385489b8"
+      }
+    },
+    "e_config": {
+      "name": {
+        "v": "WorkspaceStore",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "71d054c7"
+      },
+      "description": {
+        "v": "Читает и записывает JSON со схемами, узлами, проводами и параметрами.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "a5efaf38"
+      }
+    },
+    "e_core": {
+      "name": {
+        "v": "Контракты Core",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "5d28e221"
+      },
+      "description": {
+        "v": "Определяют узлы, порты и сообщения. Реестр и внешние плагины используют общие типы.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "ce23eb01"
+      }
+    },
+    "e_trace": {
+      "name": {
+        "v": "События исполнения",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "045cffd8"
+      },
+      "description": {
+        "v": "События маршрутизации, диагностика, статусы и значения виджетов передаются редактору через /api/events.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "511ec48e"
+      }
+    },
+    "e_registry": {
+      "name": {
+        "v": "NodeRegistry",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "f048fd36"
+      },
+      "description": {
+        "v": "Регистрирует типы узлов и создаёт экземпляры по идентификатору типа.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "e072b1ac"
+      }
+    },
+    "e_loader": {
+      "name": {
+        "v": "PluginLoader",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "5473b285"
+      },
+      "description": {
+        "v": "Загружает внешние плагины из каталогов в отдельные AssemblyLoadContext с общим NaSeqMen.Core.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "09adabb7"
+      }
+    },
+    "e_obs": {
+      "name": {
+        "v": "Плагин OBS",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "ad9f3424"
+      },
+      "description": {
+        "v": "Узел OBS выполняет запросы и публикует события WebSocket v5 в граф.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "5fd8c7f2"
+      }
+    },
+    "e_device_monitor": {
+      "name": {
+        "v": "Монитор устройств Windows",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "b3bf7556"
+      },
+      "description": {
+        "v": "Получает WM_DEVICECHANGE. DeviceChangeHub доставляет уведомления по подписке с фильтром категории и задержкой.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "450e00f6"
+      }
+    },
+    "e_input": {
+      "name": {
+        "v": "Клавиатуры и мыши",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "5f7ec352"
+      },
+      "description": {
+        "v": "Устройства ввода, которые драйвер Interception представляет слотами.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "6034a8b9"
+      }
+    },
+    "e_live": {
+      "name": {
+        "v": "Драйвер Interception",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "5311b2ed"
+      },
+      "description": {
+        "v": "Управляемая обёртка вызывает ABI установленной DLL для контекста, фильтров и передачи пакетов ввода.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "3ec33af7"
+      }
+    },
+    "e_hub": {
+      "name": {
+        "v": "Interception Hub",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "a4826e8e"
+      },
+      "description": {
+        "v": "Связывает выбранные устройства с выходными портами. Вход return возвращает решение о пакете в сервис.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "abe66c09"
+      }
+    },
+    "e_driver_service": {
+      "name": {
+        "v": "Сервис перехвата",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "11d7d64a"
+      },
+      "description": {
+        "v": "Ведёт подписки и фильтры. При hot-plug заново перечисляет слоты, разрешает привязки по Hardware ID и переустанавливает фильтры.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "6caef6c8"
+      }
+    },
+    "e_os_delivery": {
+      "name": {
+        "v": "Ввод Windows",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "5ab8a042"
+      },
+      "description": {
+        "v": "Получает пропущенный или сформированный пакет согласно решению рабочего графа.",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "0f83b369"
+      }
+    },
+    "r_editor_api": {
+      "name": {
+        "v": "HTTP и подписка SSE",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "6236607e"
+      }
+    },
+    "r_api_runtime": {
+      "name": {
+        "v": "Deploy и управление",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "2bbf9b5b"
+      }
+    },
+    "r_api_config": {
+      "name": {
+        "v": "Чтение и сохранение",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "4820f7d1"
+      }
+    },
+    "r_runtime_trace": {
+      "name": {
+        "v": "Публикация событий",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "b342f5e9"
+      }
+    },
+    "r_trace_api": {
+      "name": {
+        "v": "Поток SSE",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "169bece6"
+      }
+    },
+    "r_runtime_registry": {
+      "name": {
+        "v": "Фабрики узлов",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "6f858133"
+      }
+    },
+    "r_loader_registry": {
+      "name": {
+        "v": "Регистрация плагинов",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "24eda0a0"
+      }
+    },
+    "r_loader_core": {
+      "name": {
+        "v": "Общие типы SDK",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "8592ba71"
+      }
+    },
+    "r_runtime_obs": {
+      "name": {
+        "v": "Запросы и события OBS",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "d2272f0d"
+      }
+    },
+    "r_input_live": {
+      "name": {
+        "v": "Пакеты устройств",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "fb23d872"
+      }
+    },
+    "r_live_service": {
+      "name": {
+        "v": "Слоты и пакеты",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "101f6132"
+      }
+    },
+    "r_service_hub": {
+      "name": {
+        "v": "Событие канала",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "a0f8e844"
+      }
+    },
+    "r_monitor_hub": {
+      "name": {
+        "v": "Подключение и отключение",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "424a252f"
+      }
+    },
+    "r_hub_runtime": {
+      "name": {
+        "v": "FlowMessage и ответ return",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "949cdc98"
+      }
+    },
+    "r_hub_service": {
+      "name": {
+        "v": "Подписка, решение и перепривязка",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "84846b80"
+      }
+    },
+    "r_service_live": {
+      "name": {
+        "v": "Контекст, фильтры и отправка",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "70432d5c"
+      }
+    },
+    "r_live_os": {
+      "name": {
+        "v": "Передача ввода",
+        "at": "2026-12-08T05:01:28Z",
+        "origin": "translated",
+        "from": "en",
+        "fromHash": "adcd37fe"
+      }
+    }
+  }
+}

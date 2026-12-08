@@ -1,0 +1,11 @@
+{
+  "id": "executor",
+  "title": "NaSeqMen",
+  "contractVersion": 5,
+  "defaultAxis": "axis_component",
+  "languages": [
+    "ru",
+    "en"
+  ],
+  "defaultView": "v_executor"
+}

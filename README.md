@@ -111,6 +111,8 @@ All basic input, virtual controls, OBS Studio, Windows filters, and C# scripts w
 
 ### Architecture
 
+Open [NaSeqMen.semaps](NaSeqMen.semaps) in SeMaps to explore the application components and how Interception handles input and reconnects devices. The diagrams link to the corresponding source files.
+
 ```text
 src/
   NaSeqMen.Core/                Pure SDK contracts (FlowMessage, INode, INodePlugin, descriptors)

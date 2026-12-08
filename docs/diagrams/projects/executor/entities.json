@@ -1,0 +1,160 @@
+{
+  "contractVersion": 5,
+  "entities": [
+    {
+      "id": "e_editor",
+      "kind": "app",
+      "origin": "authored",
+      "status": "present",
+      "code": [
+        {
+          "ref": "src/NaSeqMen.Host/wwwroot/js/api.js"
+        }
+      ]
+    },
+    {
+      "id": "e_api",
+      "kind": "component",
+      "origin": "authored",
+      "status": "present",
+      "code": [
+        {
+          "ref": "src/NaSeqMen.Host/Program.cs"
+        }
+      ]
+    },
+    {
+      "id": "e_runtime",
+      "kind": "component",
+      "origin": "authored",
+      "status": "present",
+      "code": [
+        {
+          "ref": "src/NaSeqMen.Engine/FlowEngine.cs"
+        }
+      ]
+    },
+    {
+      "id": "e_config",
+      "kind": "store",
+      "origin": "authored",
+      "status": "present",
+      "code": [
+        {
+          "ref": "src/NaSeqMen.Engine/WorkspaceStore.cs"
+        }
+      ]
+    },
+    {
+      "id": "e_core",
+      "kind": "component",
+      "origin": "authored",
+      "status": "present",
+      "code": [
+        {
+          "ref": "src/NaSeqMen.Core/Nodes/INode.cs"
+        }
+      ]
+    },
+    {
+      "id": "e_trace",
+      "kind": "component",
+      "origin": "authored",
+      "status": "present",
+      "code": [
+        {
+          "ref": "src/NaSeqMen.Core/Telemetry/EngineEvents.cs"
+        }
+      ]
+    },
+    {
+      "id": "e_registry",
+      "kind": "component",
+      "origin": "authored",
+      "status": "present",
+      "code": [
+        {
+          "ref": "src/NaSeqMen.Engine/NodeRegistry.cs"
+        }
+      ]
+    },
+    {
+      "id": "e_loader",
+      "kind": "component",
+      "origin": "authored",
+      "status": "present",
+      "code": [
+        {
+          "ref": "src/NaSeqMen.Engine/PluginLoader.cs"
+        }
+      ]
+    },
+    {
+      "id": "e_obs",
+      "kind": "component",
+      "origin": "authored",
+      "status": "present",
+      "code": [
+        {
+          "ref": "src/NaSeqMen.Nodes.Obs/ObsStudioNode.cs"
+        }
+      ]
+    },
+    {
+      "id": "e_device_monitor",
+      "kind": "component",
+      "origin": "authored",
+      "status": "present",
+      "code": [
+        {
+          "ref": "src/NaSeqMen.Engine/Devices/WindowsDeviceChangeMonitor.cs"
+        }
+      ]
+    },
+    {
+      "id": "e_input",
+      "kind": "app",
+      "origin": "authored",
+      "status": "present"
+    },
+    {
+      "id": "e_live",
+      "kind": "component",
+      "origin": "authored",
+      "status": "present",
+      "code": [
+        {
+          "ref": "src/NaSeqMen.Nodes.Interception/InterceptionNative.cs"
+        }
+      ]
+    },
+    {
+      "id": "e_hub",
+      "kind": "component",
+      "origin": "authored",
+      "status": "present",
+      "code": [
+        {
+          "ref": "src/NaSeqMen.Nodes.Interception/InterceptionHubNode.cs"
+        }
+      ]
+    },
+    {
+      "id": "e_driver_service",
+      "kind": "component",
+      "origin": "authored",
+      "status": "present",
+      "code": [
+        {
+          "ref": "src/NaSeqMen.Nodes.Interception/InterceptionDriverService.cs"
+        }
+      ]
+    },
+    {
+      "id": "e_os_delivery",
+      "kind": "app",
+      "origin": "authored",
+      "status": "present"
+    }
+  ]
+}

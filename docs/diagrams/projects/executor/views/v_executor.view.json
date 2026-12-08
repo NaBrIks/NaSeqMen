@@ -1,0 +1,80 @@
+{
+  "id": "v_executor",
+  "project": "executor",
+  "axis": "axis_component",
+  "placements": [
+    {
+      "entity": "e_editor",
+      "parent": null,
+      "x": 0,
+      "y": 100,
+      "width": 210,
+      "height": 60
+    },
+    {
+      "entity": "e_api",
+      "parent": null,
+      "x": 260,
+      "y": 100,
+      "width": 210,
+      "height": 60
+    },
+    {
+      "entity": "e_runtime",
+      "parent": null,
+      "x": 520,
+      "y": 100,
+      "width": 210,
+      "height": 60
+    },
+    {
+      "entity": "e_registry",
+      "parent": null,
+      "x": 780,
+      "y": 100,
+      "width": 210,
+      "height": 60
+    },
+    {
+      "entity": "e_obs",
+      "parent": null,
+      "x": 520,
+      "y": 240,
+      "width": 210,
+      "height": 60
+    },
+    {
+      "entity": "e_loader",
+      "parent": null,
+      "x": 780,
+      "y": 240,
+      "width": 210,
+      "height": 60
+    },
+    {
+      "entity": "e_config",
+      "parent": null,
+      "x": 260,
+      "y": 240,
+      "width": 210,
+      "height": 60
+    },
+    {
+      "entity": "e_trace",
+      "parent": null,
+      "x": 520,
+      "y": 0,
+      "width": 210,
+      "height": 60
+    },
+    {
+      "entity": "e_core",
+      "parent": null,
+      "x": 780,
+      "y": 360,
+      "width": 210,
+      "height": 60
+    }
+  ],
+  "routing": "orthogonal"
+}
