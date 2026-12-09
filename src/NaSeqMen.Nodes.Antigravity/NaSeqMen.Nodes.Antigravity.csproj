@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../NaSeqMen.Core/NaSeqMen.Core.csproj" Private="false" ExcludeAssets="runtime" />
+    <Compile Include="../NaSeqMen.Nodes.Codex/ReadOnlySqlite.cs" Link="ReadOnlySqlite.cs" />
+    <Compile Include="../NaSeqMen.Nodes.Codex/ChatDisplayOrder.cs" Link="ChatDisplayOrder.cs" />
+    <Compile Include="../NaSeqMen.Nodes.Codex/DesktopForeground.cs" Link="DesktopForeground.cs" />
+    <None Update="locales/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="locales/**/*" LogicalName="locales/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,180 @@
+{
+  "schemaVersion": 1,
+  "name": "NaSDeck Studio",
+  "flows": [
+    {
+      "id": "studio",
+      "name": "NaSDeck Studio",
+      "enabled": true,
+      "nodes": [
+        {
+          "id": "codex",
+          "typeId": "codex.chats",
+          "title": "Codex chats",
+          "x": 24,
+          "y": 36,
+          "parameters": {}
+        },
+        {
+          "id": "deck",
+          "typeId": "nasdeck.panel",
+          "title": "NaSDeck",
+          "x": 396,
+          "y": 120,
+          "parameters": {
+            "endpoint": "ws://192.0.2.20:8765/ws",
+            "tokenEnv": "NASDECK_TOKEN",
+            "deviceId": "",
+            "profiles": "studio,desk"
+          }
+        },
+        {
+          "id": "studio",
+          "typeId": "controls.button",
+          "title": "Studio",
+          "x": 24,
+          "y": 280,
+          "parameters": {
+            "buttonLabel": "Studio",
+            "payload": "studio"
+          }
+        },
+        {
+          "id": "desk",
+          "typeId": "controls.button",
+          "title": "Desk",
+          "x": 24,
+          "y": 375,
+          "parameters": {
+            "buttonLabel": "Desk",
+            "payload": "desk"
+          }
+        },
+        {
+          "id": "request",
+          "typeId": "script.csharp",
+          "title": "Query OBS version",
+          "x": 732,
+          "y": 180,
+          "parameters": {
+            "code": "if (text != \"obs.version\") { Drop(); return null; }\nreturn \"GetVersion\";"
+          }
+        },
+        {
+          "id": "obs",
+          "typeId": "obs.studio",
+          "title": "OBS via NaSeqMen",
+          "x": 1016,
+          "y": 120,
+          "parameters": {
+            "host": "127.0.0.1",
+            "port": 4455,
+            "subscribeMeters": false
+          }
+        },
+        {
+          "id": "result",
+          "typeId": "basic.debug",
+          "title": "OBS replies",
+          "x": 1320,
+          "y": 140,
+          "parameters": {
+            "label": "OBS"
+          }
+        },
+        {
+          "id": "profile",
+          "typeId": "basic.debug",
+          "title": "Active profile",
+          "x": 732,
+          "y": 36,
+          "parameters": {
+            "label": "PROFILE"
+          }
+        },
+        {
+          "id": "error",
+          "typeId": "basic.debug",
+          "title": "Panel errors",
+          "x": 732,
+          "y": 380,
+          "parameters": {
+            "label": "PANEL"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "deck-open-codex-open",
+          "fromNodeId": "deck",
+          "fromPortId": "open",
+          "toNodeId": "codex",
+          "toPortId": "open"
+        },
+        {
+          "id": "deck-snapshot-codex-read",
+          "fromNodeId": "deck",
+          "fromPortId": "snapshot",
+          "toNodeId": "codex",
+          "toPortId": "read"
+        },
+        {
+          "id": "codex-notifications-deck-notifications",
+          "fromNodeId": "codex",
+          "fromPortId": "notifications",
+          "toNodeId": "deck",
+          "toPortId": "notifications"
+        },
+        {
+          "id": "studio-press-deck-select",
+          "fromNodeId": "studio",
+          "fromPortId": "press",
+          "toNodeId": "deck",
+          "toPortId": "select"
+        },
+        {
+          "id": "desk-press-deck-select",
+          "fromNodeId": "desk",
+          "fromPortId": "press",
+          "toNodeId": "deck",
+          "toPortId": "select"
+        },
+        {
+          "id": "deck-trigger-request-in",
+          "fromNodeId": "deck",
+          "fromPortId": "trigger",
+          "toNodeId": "request",
+          "toPortId": "in"
+        },
+        {
+          "id": "request-out-obs-command",
+          "fromNodeId": "request",
+          "fromPortId": "out",
+          "toNodeId": "obs",
+          "toPortId": "command"
+        },
+        {
+          "id": "obs-status-result-in",
+          "fromNodeId": "obs",
+          "fromPortId": "status",
+          "toNodeId": "result",
+          "toPortId": "in"
+        },
+        {
+          "id": "deck-profile-profile-in",
+          "fromNodeId": "deck",
+          "fromPortId": "profile",
+          "toNodeId": "profile",
+          "toPortId": "in"
+        },
+        {
+          "id": "deck-error-error-in",
+          "fromNodeId": "deck",
+          "fromPortId": "error",
+          "toNodeId": "error",
+          "toPortId": "in"
+        }
+      ]
+    }
+  ]
+}

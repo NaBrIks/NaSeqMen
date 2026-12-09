@@ -5,6 +5,9 @@
   <Project Path="NaSeqMen.Nodes.Windows/NaSeqMen.Nodes.Windows.csproj" />
   <Project Path="NaSeqMen.Nodes.Interception/NaSeqMen.Nodes.Interception.csproj" />
   <Project Path="NaSeqMen.Nodes.Obs/NaSeqMen.Nodes.Obs.csproj" />
+  <Project Path="NaSeqMen.Nodes.NaSDeck/NaSeqMen.Nodes.NaSDeck.csproj" />
+  <Project Path="NaSeqMen.Nodes.Codex/NaSeqMen.Nodes.Codex.csproj" />
+  <Project Path="NaSeqMen.Nodes.Antigravity/NaSeqMen.Nodes.Antigravity.csproj" />
   <Project Path="NaSeqMen.Nodes.Controls/NaSeqMen.Nodes.Controls.csproj" />
   <Project Path="NaSeqMen.Nodes.Scripting/NaSeqMen.Nodes.Scripting.csproj" />
   <Project Path="NaSeqMen.Host/NaSeqMen.Host.csproj" />

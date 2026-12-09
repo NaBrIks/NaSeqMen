@@ -1,0 +1,62 @@
+{
+  "categories": {
+    "NaSDeck": "NaSDeck"
+  },
+  "nodes": {
+    "nasdeck.panel": {
+      "displayName": "Пульт NaSDeck",
+      "description": "Подключает к графу уведомления, действия, профили и цветовые схемы пульта.",
+      "ports": {
+        "notifications": {
+          "label": "Уведомления"
+        },
+        "select": {
+          "label": "Выбрать профиль"
+        },
+        "read": {
+          "label": "Прочитать профиль и схему"
+        },
+        "setTheme": {
+          "label": "Выбрать цветовую схему"
+        },
+        "open": {
+          "label": "Открыть элемент"
+        },
+        "trigger": {
+          "label": "Действие"
+        },
+        "snapshot": {
+          "label": "Запросить уведомления"
+        },
+        "profile": {
+          "label": "Текущий профиль"
+        },
+        "theme": {
+          "label": "Текущая цветовая схема"
+        },
+        "error": {
+          "label": "Ошибка"
+        }
+      },
+      "parameters": {
+        "endpoint": {
+          "label": "WebSocket-адрес пульта"
+        },
+        "tokenEnv": {
+          "label": "Переменная окружения с токеном"
+        },
+        "deviceId": {
+          "label": "Ожидаемый ID устройства"
+        },
+        "profiles": {
+          "label": "Профили прикладных портов"
+        }
+      }
+    }
+  },
+  "statuses": {
+    "nasdeck.invalidEndpoint": "Укажите WebSocket-адрес пульта",
+    "nasdeck.tokenRequired": "Токен пульта отсутствует в окружении NaSeqMen",
+    "nasdeck.disconnected": "Нет связи с пультом"
+  }
+}

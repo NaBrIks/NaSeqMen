@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="NaSeqMen.Tests" />
+    <ProjectReference Include="../NaSeqMen.Core/NaSeqMen.Core.csproj" Private="false" ExcludeAssets="runtime" />
+    <None Update="locales/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="locales/**/*" LogicalName="locales/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

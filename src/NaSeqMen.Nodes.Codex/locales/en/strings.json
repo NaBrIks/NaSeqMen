@@ -1,0 +1,29 @@
+{
+  "categories": {
+    "Codex": "Codex"
+  },
+  "nodes": {
+    "codex.chats": {
+      "displayName": "Codex Chats",
+      "description": "Shows active and recent Codex Desktop chats and opens the selected chat.",
+      "ports": {
+        "open": {
+          "label": "Open chat",
+          "description": "Notification ID from the current list."
+        },
+        "read": {
+          "label": "Read list",
+          "description": "Request the current chat list."
+        },
+        "notifications": {
+          "label": "Notifications",
+          "description": "All eligible chats with their identifiers, titles and states. An opened completion moves below unread results. A new turn can become ready again."
+        }
+      }
+    }
+  },
+  "statuses": {
+    "codex.source_connected": "Codex source connected",
+    "codex.source_unavailable": "Codex source unavailable"
+  }
+}

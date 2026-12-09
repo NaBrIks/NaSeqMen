@@ -14,6 +14,8 @@ internal static class Program
             ("DeviceHotPlugTests", DeviceHotPlugTests.GetTests()),
             ("HotkeySwitchTests", HotkeySwitchTests.GetTests()),
             ("ObsAndControlsTests", ObsAndControlsTests.GetTests()),
+            ("CodexChats", [("Acknowledge opened turn, order, restore and new completion", CodexReadTests.AcknowledgeTurn),
+                ("Keep recently opened chats below unread completions", CodexReadTests.PrioritizeAttentionAndCompletions)]),
             ("ScriptingAndControlsTests", ScriptingAndControlsTests.GetTests()),
             ("PluginLoaderTests", PluginLoaderTests.GetTests()),
             ("NodeLocalizationTests", NodeLocalizationTests.GetTests()),

@@ -1,0 +1,27 @@
+{
+  "categories": { "Notifications": "Уведомления" },
+  "nodes": {
+    "antigravity.chats": {
+      "displayName": "Чаты Antigravity",
+      "description": "Читает список недавних чатов Google Antigravity и открывает выбранный чат.",
+      "ports": {
+        "read": { "label": "Прочитать список" },
+        "open": { "label": "Открыть чат" },
+        "notifications": { "label": "Уведомления" }
+      }
+    },
+    "desktop.chat-inbox": {
+      "displayName": "Общий список чатов",
+      "description": "Объединяет списки чатов и открывает выбранный чат в его приложении.",
+      "ports": {
+        "snapshot": { "label": "Список источника" },
+        "open": { "label": "Открыть чат" },
+        "notifications": { "label": "Уведомления" }
+      }
+    }
+  },
+  "statuses": {
+    "antigravity.source_connected": "Источник Antigravity подключён",
+    "antigravity.source_unavailable": "Источник Antigravity недоступен"
+  }
+}

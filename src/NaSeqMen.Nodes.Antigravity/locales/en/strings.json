@@ -1,0 +1,27 @@
+{
+  "categories": { "Notifications": "Notifications" },
+  "nodes": {
+    "antigravity.chats": {
+      "displayName": "Antigravity Chats",
+      "description": "Reads recent Google Antigravity conversations and opens a selected chat.",
+      "ports": {
+        "read": { "label": "Read list" },
+        "open": { "label": "Open chat" },
+        "notifications": { "label": "Notifications" }
+      }
+    },
+    "desktop.chat-inbox": {
+      "displayName": "Desktop Chat Inbox",
+      "description": "Combines chat lists and routes the selected item to its source.",
+      "ports": {
+        "snapshot": { "label": "Source snapshot" },
+        "open": { "label": "Open chat" },
+        "notifications": { "label": "Notifications" }
+      }
+    }
+  },
+  "statuses": {
+    "antigravity.source_connected": "Antigravity source connected",
+    "antigravity.source_unavailable": "Antigravity source unavailable"
+  }
+}

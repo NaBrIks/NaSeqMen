@@ -1,0 +1,179 @@
+using System.Formats.Cbor;
+using System.Text;
+using System.Text.Json;
+
+namespace NaSeqMen.Nodes.NaSDeck;
+
+internal record PanelState(int Request, bool Ok, string Error, string Device, string Profile, int Revision,
+    int Generation, string[] Profiles, string[] Channels, string Theme);
+internal record PanelStateUpdate(PanelState State, bool ProfileChanged, bool ReportTheme);
+internal record PanelEvent(string Profile, int Generation, string Channel, string Value);
+internal record Notification(string Id, string Title, string State, string Source);
+internal readonly record struct NotificationChunk(IReadOnlyList<Notification> Rows, int Offset)
+{
+    public int Count => Math.Min(10, Rows.Count - Offset);
+}
+
+internal static class PanelProtocol
+{
+    internal const int Read = 12, Select = 13, Write = 14, SetTheme = 17;
+
+    internal static bool IsTheme(string? theme) => theme is "light" or "cream" or "emerald" or "dark";
+
+    internal static byte[] Command(int op, int request, PanelState? current = null, string? target = null,
+        NotificationChunk? chunk = null)
+    {
+        var w = new CborWriter();
+        w.WriteStartArray(3);
+        w.WriteInt32(1); w.WriteInt32(op);
+        w.WriteStartMap(op switch
+        {
+            Read => 1, Select => 3, Write => 7, SetTheme => 2, _ => throw new ArgumentOutOfRangeException(nameof(op))
+        });
+        w.WriteTextString("request"); w.WriteInt32(request);
+        if (op == SetTheme)
+        {
+            if (!IsTheme(target)) throw new InvalidDataException("nasdeck.unknownTheme");
+            w.WriteTextString("theme"); w.WriteTextString(target!);
+        }
+        if (op is Select or Write)
+        {
+            w.WriteTextString("profile"); w.WriteTextString(op == Select ? target! : current!.Profile);
+            w.WriteTextString("generation"); w.WriteInt32(current!.Generation);
+        }
+        if (op == Write)
+        {
+            var part = chunk ?? throw new ArgumentNullException(nameof(chunk));
+            w.WriteTextString("channel"); w.WriteTextString("notifications");
+            w.WriteTextString("offset"); w.WriteInt32(part.Offset);
+            w.WriteTextString("total"); w.WriteInt32(part.Rows.Count);
+            w.WriteTextString("value"); w.WriteStartArray(part.Count);
+            for (int i = 0; i < part.Count; i++)
+            {
+                var row = part.Rows[part.Offset + i];
+                w.WriteStartMap(4);
+                w.WriteTextString("id"); w.WriteTextString(row.Id);
+                w.WriteTextString("title"); w.WriteTextString(row.Title);
+                w.WriteTextString("state"); w.WriteTextString(row.State);
+                w.WriteTextString("source"); w.WriteTextString(row.Source);
+                w.WriteEndMap();
+            }
+            w.WriteEndArray();
+        }
+        w.WriteEndMap();
+        w.WriteEndArray();
+        return w.Encode();
+    }
+
+    internal static IReadOnlyList<Notification> Rows(object? payload)
+    {
+        var data = payload is JsonElement json ? json : JsonSerializer.SerializeToElement(payload);
+        if (data.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("nasdeck.invalidCollection");
+        var rows = new List<Notification>(data.GetArrayLength());
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in data.EnumerateArray())
+        {
+            static string Field(JsonElement item, string name)
+            {
+                if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty(name, out var value) ||
+                    value.ValueKind != JsonValueKind.String || value.GetString() is not { Length: > 0 } text ||
+                    Encoding.UTF8.GetByteCount(text) > 96 || text.Any(char.IsControl))
+                    throw new InvalidDataException("nasdeck.invalidCollection");
+                return text;
+            }
+            var row = new Notification(Field(item, "id"), Field(item, "title"), Field(item, "state"), Field(item, "source"));
+            if (!ids.Add(row.Id) || row.State is not ("working" or "ready" or "attention" or "read") ||
+                row.Source is not ("codex" or "antigravity" or "claude"))
+                throw new InvalidDataException("nasdeck.invalidCollection");
+            rows.Add(row);
+        }
+        return rows;
+    }
+
+    internal static object Decode(ReadOnlyMemory<byte> bytes)
+    {
+        var r = new CborReader(bytes, CborConformanceMode.Strict);
+        if (r.ReadStartArray() != 3 || r.ReadInt32() != 1) throw Invalid();
+        int op = r.ReadInt32();
+        object message = op switch
+        {
+            0 when r.ReadTextString() == "NaSDeck" => "hello",
+            15 => State(r),
+            16 => Event(r),
+            5 => throw new InvalidDataException(r.ReadTextString()),
+            _ => throw Invalid()
+        };
+        r.ReadEndArray();
+        if (r.BytesRemaining != 0) throw Invalid();
+        return message;
+    }
+
+    private static PanelState State(CborReader r)
+    {
+        if (r.ReadStartMap() != 10) throw Invalid();
+        int request = -1, generation = -1, revision = -1;
+        bool? ok = null;
+        string? error = null, device = null, profile = null, theme = null;
+        string[]? profiles = null, channels = null;
+        for (int i = 0; i < 10; i++)
+        {
+            switch (r.ReadTextString())
+            {
+                case "request": request = r.ReadInt32(); break;
+                case "ok": ok = r.ReadBoolean(); break;
+                case "error": error = r.ReadTextString(); break;
+                case "device": device = r.ReadTextString(); break;
+                case "profile": profile = r.ReadTextString(); break;
+                case "revision": revision = r.ReadInt32(); break;
+                case "generation": generation = r.ReadInt32(); break;
+                case "profiles": profiles = Strings(r); break;
+                case "channels": channels = Strings(r); break;
+                case "theme": theme = r.ReadTextString(); break;
+                default: throw Invalid();
+            }
+        }
+        r.ReadEndMap();
+        if (request < 0 || generation < 1 || revision != 1 || ok is null || error is null ||
+            string.IsNullOrEmpty(device) || string.IsNullOrEmpty(profile) || profiles is null ||
+            !profiles.Contains(profile) || !IsTheme(theme) || channels is null ||
+            !new[] { "open", "notifications", "trigger" }.All(channels.Contains))
+            throw Invalid();
+        return new PanelState(request, ok.Value, error, device, profile, revision, generation, profiles, channels, theme!);
+    }
+
+    private static PanelEvent Event(CborReader r)
+    {
+        if (r.ReadStartMap() != 4) throw Invalid();
+        string? profile = null, channel = null, value = null;
+        int generation = -1;
+        for (int i = 0; i < 4; i++)
+        {
+            switch (r.ReadTextString())
+            {
+                case "profile": profile = r.ReadTextString(); break;
+                case "generation": generation = r.ReadInt32(); break;
+                case "channel": channel = r.ReadTextString(); break;
+                case "value": value = r.ReadTextString(); break;
+                default: throw Invalid();
+            }
+        }
+        r.ReadEndMap();
+        if (string.IsNullOrEmpty(profile) || generation < 1 || channel is not ("open" or "trigger") ||
+            string.IsNullOrEmpty(value) || Encoding.UTF8.GetByteCount(value) > 96) throw Invalid();
+        return new PanelEvent(profile, generation, channel, value);
+    }
+
+    private static string[] Strings(CborReader r)
+    {
+        int count = r.ReadStartArray() ?? -1;
+        if (count is < 0 or > 64) throw Invalid();
+        var items = new string[count];
+        for (int i = 0; i < count; i++) items[i] = r.ReadTextString();
+        r.ReadEndArray();
+        if (items.Distinct(StringComparer.Ordinal).Count() != count) throw Invalid();
+        return items;
+    }
+
+    private static InvalidDataException Invalid() => new("nasdeck.invalidWire");
+}

@@ -1,0 +1,62 @@
+{
+  "categories": {
+    "NaSDeck": "NaSDeck"
+  },
+  "nodes": {
+    "nasdeck.panel": {
+      "displayName": "NaSDeck panel",
+      "description": "Connects the graph to a panel's notifications, actions, profiles and color schemes.",
+      "ports": {
+        "notifications": {
+          "label": "Notifications"
+        },
+        "select": {
+          "label": "Select profile"
+        },
+        "read": {
+          "label": "Read profile and color scheme"
+        },
+        "setTheme": {
+          "label": "Set color scheme"
+        },
+        "open": {
+          "label": "Open item"
+        },
+        "trigger": {
+          "label": "Action"
+        },
+        "snapshot": {
+          "label": "Request notifications"
+        },
+        "profile": {
+          "label": "Confirmed profile"
+        },
+        "theme": {
+          "label": "Confirmed color scheme"
+        },
+        "error": {
+          "label": "Error"
+        }
+      },
+      "parameters": {
+        "endpoint": {
+          "label": "Panel WebSocket URL"
+        },
+        "tokenEnv": {
+          "label": "Token environment variable"
+        },
+        "deviceId": {
+          "label": "Expected device ID"
+        },
+        "profiles": {
+          "label": "Application profiles"
+        }
+      }
+    }
+  },
+  "statuses": {
+    "nasdeck.invalidEndpoint": "Enter the panel WebSocket URL",
+    "nasdeck.tokenRequired": "Panel token is missing from the NaSeqMen environment",
+    "nasdeck.disconnected": "No connection to the panel"
+  }
+}

@@ -91,7 +91,7 @@ dotnet publish 'src\NaSeqMen.Host\NaSeqMen.Host.csproj' `
 if ($LASTEXITCODE -ne 0) { Fail 'Host publish failed.' }
 
 # Remove any plugin output that MSBuild's StageExternalPlugins target may have copied into bin/,
-# then republish the 3 external plugins cleanly from Release with Core stripped.
+# then republish the external plugins cleanly from Release with Core stripped.
 $pluginsOut = Join-Path $appStage 'plugins'
 if (Test-Path -LiteralPath $pluginsOut) {
     Remove-Item -LiteralPath $pluginsOut -Recurse -Force
@@ -99,6 +99,9 @@ if (Test-Path -LiteralPath $pluginsOut) {
 New-Item -ItemType Directory -Force -Path $pluginsOut | Out-Null
 
 $externalPlugins = @(
+    @{ Name = 'NaSeqMen.Nodes.NaSDeck'; Proj = 'src\NaSeqMen.Nodes.NaSDeck\NaSeqMen.Nodes.NaSDeck.csproj' }
+    @{ Name = 'NaSeqMen.Nodes.Codex';   Proj = 'src\NaSeqMen.Nodes.Codex\NaSeqMen.Nodes.Codex.csproj' }
+    @{ Name = 'NaSeqMen.Nodes.Antigravity'; Proj = 'src\NaSeqMen.Nodes.Antigravity\NaSeqMen.Nodes.Antigravity.csproj' }
     @{ Name = 'NaSeqMen.Nodes.Obs';          Proj = 'src\NaSeqMen.Nodes.Obs\NaSeqMen.Nodes.Obs.csproj' }
     @{ Name = 'NaSeqMen.Nodes.Interception'; Proj = 'src\NaSeqMen.Nodes.Interception\NaSeqMen.Nodes.Interception.csproj' }
     @{ Name = 'NaSeqMen.Nodes.Windows';      Proj = 'src\NaSeqMen.Nodes.Windows\NaSeqMen.Nodes.Windows.csproj' }

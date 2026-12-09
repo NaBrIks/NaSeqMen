@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../NaSeqMen.Core/NaSeqMen.Core.csproj" Private="false" ExcludeAssets="runtime" />
+    <PackageReference Include="System.Formats.Cbor" Version="10.0.15" />
+    <None Update="locales/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="locales/**/*" LogicalName="locales/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
