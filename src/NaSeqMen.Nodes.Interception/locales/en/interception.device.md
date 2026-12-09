@@ -8,6 +8,10 @@
 - Use **Interception Device** when a flow only needs one dedicated device (such as a single secondary keypad or one specific mouse), when you want per-device `Default Action` or `Decision Timeout (ms)` settings, or when you want to use the built-in manual **Test Trigger Key** to simulate strokes without touching physical hardware.
 - Use **Interception Hub** when coordinating multiple keyboards and mice in one workspace, or when you want the **`All Events`** monitor port for device discovery.
 
+## First connection
+
+Install the Interception driver and make the x64 `interception.dll` available. In **Properties** open **Connected devices**, click **Scan**, and choose the device. The device is matched by its hardware identifier and instance number. Connect an **Input Probe** with its return link, turn on **Active**, and click **Deploy**. [Interception releases](https://github.com/oblitum/Interception/releases)
+
 ## Typical Scenarios
 
 - **Dedicated secondary keypad:** Bind a single USB keypad by its `Hardware ID`, wire **`Stroke Event`** to **Hotkey Switch**, and loop **`Return`** back to **`Return / Action`** while leaving the main keyboard completely unhooked.

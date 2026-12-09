@@ -20,6 +20,12 @@ The hub coordinates hardware capture through a **loop-back decision architecture
 
 When a hooked device produces a stroke, the driver loop holds it briefly (up to `Decision Timeout (ms)`), sends a `FlowMessage` basket out the matching channel port, and waits for a decision returning to **`Return / Action`**. If a decision arrives, the driver suppresses or passes the original stroke and injects any attached replacement actions directly at the driver level.
 
+## First connection
+
+Install the Interception driver and make its 64-bit DLL available to NaSeqMen. Use the installation section in the NaSeqMen README. [NaSeqMen setup](https://github.com/NaBrIks/NaSeqMen#readme) · [Interception releases](https://github.com/oblitum/Interception/releases)
+
+For an initial test, assign a secondary keyboard or mouse, connect an **Input Probe** with its **Return** wired back to the Hub, and leave the default action set to **Pass**. Enable the Hub, click **Deploy**, and inspect the captured event codes in the probe.
+
 ## Typical Scenarios
 
 - **Multi-device remapping:** Route a primary keyboard on `KB 1`, a secondary keypad on `KB 2`, and a mouse on `Mouse 1`, each wired to its own **Hotkey Switch** or processing chain, all returning decisions to the hub's **`Return / Action`**.
@@ -38,8 +44,8 @@ When a hooked device produces a stroke, the driver loop holds it briefly (up to 
 
 ## Configuration & Usage
 
-### Devices & Hub Channels Checklist
-In the Inspector, the **Devices & Hub Channels** panel lists every detected keyboard and mouse reported by the Interception driver (click **↻ Scan** to refresh).
+### Devices and Hub channels Checklist
+In the Inspector, the **Devices and Hub channels** panel lists every detected keyboard and mouse reported by the Interception driver (click **↻ Scan** to refresh).
 - Check a device to automatically assign it to the next free `KB 1–10` or `Mouse 1–10` channel — its socket immediately appears on the Hub card.
 - Or use the dropdown on any device row to bind it to a specific channel port (selecting an occupied channel swaps assignments cleanly).
 - Identical devices sharing the same Hardware ID automatically get a `#N` instance suffix (for example, `HID\VID_xxxx&PID_xxxx#2`).

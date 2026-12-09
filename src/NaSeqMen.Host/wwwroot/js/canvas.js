@@ -8,6 +8,32 @@ const PORT_COLORS = {
   binary: "#fb923c",
 };
 
+const NODE_TYPE_ICONS = new Map([
+  ["basic.debug", "node-icon-bug"],
+  ["basic.comment", "ti ti-file-text"],
+  ["basic.keyboard-input", "node-icon-keyboard"],
+  ["basic.keyboard-output", "node-icon-keyboard"],
+  ["basic.to-upper", "ti ti-text-size"],
+  ["controls.button", "ti ti-bolt"],
+  ["controls.slider", "ti ti-adjustments-horizontal"],
+  ["controls.vu-meter", "ti ti-chart-bar"],
+  ["script.csharp", "ti ti-terminal-2"],
+  ["win.window-target", "node-icon-window"],
+  ["win.window-filter", "node-icon-window"],
+  ["win.window-post-text", "node-icon-window"],
+  ["interception.device", "ti ti-plug"],
+  ["interception.hub", "ti ti-plug"],
+  ["interception.hotkey-switch", "ti ti-arrows-exchange"],
+  ["interception.chord-matcher", "ti ti-filter"],
+  ["interception.probe", "ti ti-target"],
+  ["interception.stroke-action", "ti ti-bolt"],
+  ["obs.studio", "ti ti-broadcast"],
+  ["nasdeck.panel", "ti ti-device-mobile"],
+  ["codex.chats", "ti ti-messages"],
+  ["antigravity.chats", "ti ti-messages"],
+  ["desktop.chat-inbox", "ti ti-inbox"],
+]);
+
 function getPortColor(dataType) {
   return PORT_COLORS[(dataType || "any").toLowerCase()] || PORT_COLORS.any;
 }
@@ -149,7 +175,7 @@ class NodeCanvas {
     el.className = "node-card";
     if (this.selectedNodeIds.has(node.id)) el.classList.add("selected");
     if (node.collapsed) el.classList.add("collapsed");
-    if (!node.enabled) el.classList.add("disabled");
+    if (!node.enabled && !desc?.editorOnly) el.classList.add("disabled");
 
     const hasIn = (desc?.inputs?.length || 0) > 0;
     const hasOut = (desc?.outputs?.length || 0) > 0;
@@ -169,7 +195,8 @@ class NodeCanvas {
       const trigBtn = document.createElement("button");
       trigBtn.className = "node-trigger-btn";
       trigBtn.title = t("inspector.trigger");
-      trigBtn.textContent = "▶";
+      trigBtn.setAttribute("aria-label", trigBtn.title);
+      trigBtn.innerHTML = '<i class="ti ti-player-play-filled" aria-hidden="true"></i>';
       trigBtn.addEventListener("mousedown", (e) => e.stopPropagation());
       trigBtn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -183,15 +210,30 @@ class NodeCanvas {
     header.className = "node-header";
 
     const collapseBtn = document.createElement("button");
+    collapseBtn.type = "button";
     collapseBtn.className = "node-collapse-btn";
-    collapseBtn.textContent = node.collapsed ? "▸" : "▾";
+    const collapseLabel = t(node.collapsed ? "canvas.expandNode" : "canvas.collapseNode");
+    collapseBtn.setAttribute("aria-label", collapseLabel);
+    collapseBtn.setAttribute("aria-expanded", String(!node.collapsed));
+    collapseBtn.dataset.tooltip = collapseLabel;
+    collapseBtn.innerHTML = '<span class="node-icon-chevron" aria-hidden="true"></span>';
     collapseBtn.addEventListener("mousedown", (e) => e.stopPropagation());
     collapseBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       node.collapsed = !node.collapsed;
       this.cb.onDirty();
       this.render();
+      if (e.detail === 0) {
+        this.nodesLayer.querySelector(`[data-node-id="${CSS.escape(node.id)}"] .node-collapse-btn`)
+          ?.focus({ preventScroll: true });
+      }
     });
+
+    const kindIcon = document.createElement("span");
+    kindIcon.className = `node-kind ${NODE_TYPE_ICONS.get(node.typeId) || "ti ti-package"}`;
+    kindIcon.setAttribute("role", "img");
+    kindIcon.setAttribute("aria-label", desc?.displayName || node.typeId);
+    kindIcon.dataset.tooltip = desc?.displayName || node.typeId;
 
     const titleSpan = document.createElement("span");
     titleSpan.className = "node-title";
@@ -208,7 +250,7 @@ class NodeCanvas {
       if (this.cb.onOpenNodeHelp) this.cb.onOpenNodeHelp(node.typeId);
     });
 
-    header.append(collapseBtn, titleSpan, helpBtn);
+    header.append(collapseBtn, kindIcon, titleSpan, helpBtn);
     el.appendChild(header);
 
     // Body
@@ -242,8 +284,15 @@ class NodeCanvas {
       body.appendChild(portsGrid);
     }
 
-    // Interactive widget (Button, Slider, VU Meter, OBS/Interception status)
-    if (typeof NodeWidgets !== "undefined" && desc?.widgetKind) {
+    if (desc?.widgetKind === "markdown") {
+      const note = document.createElement("article");
+      note.className = "help-md graph-markdown node-markdown";
+      note.innerHTML = HelpPanel.renderMarkdown(node.parameters?.markdown);
+      note.addEventListener("mousedown", (event) => {
+        if (event.target.closest("a")) event.stopPropagation();
+      });
+      if (note.childElementCount > 0) body.appendChild(note);
+    } else if (typeof NodeWidgets !== "undefined" && desc?.widgetKind) {
       const widgetEl = NodeWidgets.create(node, desc, (nid, action, data) => {
         if (action === "__toggleHubPorts") {
           node._showAllHubPorts = !node._showAllHubPorts;
@@ -274,14 +323,16 @@ class NodeCanvas {
     }
 
     // Live status footer
-    const statusBar = document.createElement("div");
-    statusBar.className = "node-status-bar";
-    statusBar.dataset.statusFor = node.id;
-    statusBar.style.display = "none";
-    statusBar.innerHTML = `<span class="node-status-dot"></span><span class="node-status-text"></span>`;
-    body.appendChild(statusBar);
+    if (!desc?.editorOnly) {
+      const statusBar = document.createElement("div");
+      statusBar.className = "node-status-bar";
+      statusBar.dataset.statusFor = node.id;
+      statusBar.style.display = "none";
+      statusBar.innerHTML = `<span class="node-status-dot"></span><span class="node-status-text"></span>`;
+      body.appendChild(statusBar);
+    }
 
-    el.appendChild(body);
+    if (body.childElementCount > 0) el.appendChild(body);
 
     // Right-edge width resize handle (drag to resize, double-click to reset to auto)
     const resizeHandle = document.createElement("div");

@@ -97,7 +97,7 @@ public sealed class FlowEngine : IAsyncDisposable
 
                 foreach (var inst in flow.Nodes)
                 {
-                    if (!inst.Enabled)
+                    if (!inst.Enabled || !_registry.TryGetDescriptor(inst.TypeId, out var descriptor) || descriptor.EditorOnly)
                         continue;
 
                     var node = _registry.CreateNode(inst.TypeId);

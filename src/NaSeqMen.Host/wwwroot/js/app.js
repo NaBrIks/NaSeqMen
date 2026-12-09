@@ -135,12 +135,8 @@ function renderFlowTabs() {
     name.textContent = flow.name;
     name.addEventListener("dblclick", (e) => {
       e.stopPropagation();
-      const next = prompt("Flow name:", flow.name);
-      if (next && next.trim()) {
-        flow.name = next.trim();
-        markDirty();
-        renderFlowTabs();
-      }
+      activateRightTab("inspector");
+      document.getElementById("flow-name")?.focus();
     });
 
     tab.appendChild(name);
@@ -158,9 +154,13 @@ function renderFlowTabs() {
       tab.appendChild(close);
     }
 
-    tab.addEventListener("click", () => selectFlow(flow.id));
+    tab.addEventListener("click", () => {
+      if (flow.id === activeFlowId) canvas.setFlow(flow);
+      else selectFlow(flow.id);
+    });
     wrap.appendChild(tab);
   }
+  wrap.querySelector(".flow-tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
 function renderPalette() {
@@ -190,7 +190,7 @@ function renderPalette() {
       item.title = desc.description || desc.displayName;
       item.innerHTML = `
         <span class="palette-item-name">${desc.displayName}</span>
-        <span class="palette-item-ports">${desc.inputs.length}→${desc.outputs.length}</span>
+        ${desc.editorOnly ? "" : `<span class="palette-item-ports">${desc.inputs.length}→${desc.outputs.length}</span>`}
         <button type="button" class="palette-help-btn" title="${t("help.openDocs")}">?</button>
       `;
 
@@ -247,6 +247,14 @@ function spawnNode(typeId, x, y) {
 
 function handleSelectionChange(node) {
   const desc = node ? catalog.find((d) => d.typeId === node.typeId) : null;
+  if (!node) {
+    renderFlowInspector(getActiveFlow(), {
+      onChanged: markDirty,
+      onNameChanged: renderFlowTabs,
+    });
+    return;
+  }
+  if (desc?.widgetKind === "markdown") activateRightTab("inspector");
   if (node && typeof HelpPanel !== "undefined") {
     HelpPanel.showNode(node.typeId, false);
   }
@@ -346,35 +354,27 @@ function bindTopbar() {
   document.getElementById("btn-fit").addEventListener("click", () => canvas.fitView());
 
   applyDensityMode(densityMode, false);
-  document.querySelectorAll(".density-btn[data-density]").forEach((btn) => {
-    btn.addEventListener("click", () => applyDensityMode(btn.dataset.density, true));
+  document.querySelectorAll('input[name="node-density"]').forEach((option) => {
+    option.addEventListener("change", () => applyDensityMode(option.value));
   });
 
   applyWireColorMode(canvas.wireColorMode, false);
-  document.querySelectorAll("[data-wire-color]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const next = btn.dataset.wireColor;
-      if (next === "random" && canvas.wireColorMode === "random") {
+  document.querySelectorAll('input[name="wire-color"]').forEach((option) => {
+    option.addEventListener("change", () => applyWireColorMode(option.value));
+    option.addEventListener("click", () => {
+      if (option.value === "random" && canvas.wireColorMode === "random") {
         canvas.wireRandomSeed++;
+        canvas._renderEdges();
       }
-      applyWireColorMode(next, true);
     });
   });
 
   const flashBtn = document.getElementById("btn-flash");
-  flashBtn.classList.toggle("active", flashEnabled);
+  flashBtn.setAttribute("aria-pressed", String(flashEnabled));
   flashBtn.addEventListener("click", () => {
     flashEnabled = !flashEnabled;
     localStorage.setItem("naseqmen.flash", flashEnabled ? "1" : "0");
-    flashBtn.classList.toggle("active", flashEnabled);
-  });
-
-  document.getElementById("btn-reset").addEventListener("click", async () => {
-    workspace = await Api.resetWorkspace();
-    selectFlow(workspace.flows[0].id);
-    setDirty(false);
-    await syncStateFromServer();
-    setTimeout(() => canvas.fitView(), 40);
+    flashBtn.setAttribute("aria-pressed", String(flashEnabled));
   });
 
   document.getElementById("lang-select").addEventListener("change", async (e) => {
@@ -420,8 +420,8 @@ function applyDensityMode(mode, rerenderEdges = true) {
   densityMode = ["full", "medium", "compact"].includes(mode) ? mode : "full";
   localStorage.setItem("naseqmen.density", densityMode);
   document.getElementById("app").setAttribute("data-density", densityMode);
-  document.querySelectorAll(".density-btn[data-density]").forEach((b) => {
-    b.classList.toggle("active", b.dataset.density === densityMode);
+  document.querySelectorAll('input[name="node-density"]').forEach((option) => {
+    option.checked = option.value === densityMode;
   });
   if (rerenderEdges && canvas) {
     requestAnimationFrame(() => canvas._renderEdges());
@@ -432,8 +432,8 @@ function applyWireColorMode(mode, rerender = true) {
   const valid = ["type", "level", "random"].includes(mode) ? mode : "type";
   canvas.wireColorMode = valid;
   localStorage.setItem("naseqmen.wireColor", valid);
-  document.querySelectorAll("[data-wire-color]").forEach((b) => {
-    b.classList.toggle("active", b.dataset.wireColor === valid);
+  document.querySelectorAll('input[name="wire-color"]').forEach((option) => {
+    option.checked = option.value === valid;
   });
   if (rerender && canvas) canvas._renderEdges();
 }
@@ -576,7 +576,7 @@ function showNodeContextMenu(clientX, clientY, node) {
         canvas.render();
       },
     },
-    {
+    ...(!desc?.editorOnly ? [{
       label: t("ctx.toggleEnable"),
       action: () => {
         node.enabled = !node.enabled;
@@ -584,7 +584,7 @@ function showNodeContextMenu(clientX, clientY, node) {
         canvas.render();
         applyCachedStates();
       },
-    },
+    }] : []),
     ...(node.width ? [{
       label: t("ctx.resetWidth"),
       action: () => {

@@ -1,11 +1,16 @@
 {
   "categories": {
+    "Documentation": "Документация",
     "Input": "Ввод",
     "Output": "Вывод",
     "Transform": "Преобразование",
     "Debug": "Отладка"
   },
   "nodes": {
+    "basic.comment": {
+      "displayName": "Комментарий",
+      "description": "Показывает текст Markdown на схеме."
+    },
     "basic.keyboard-input": {
       "displayName": "Ввод с клавиатуры",
       "description": "Пассивно отслеживает события физической клавиатуры (Windows Raw Input) или отправляет тестовый текст при ручном запуске.",

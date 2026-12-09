@@ -14,7 +14,7 @@ internal static class NodeLocalizationTests
 {
     public static IReadOnlyList<(string Name, Func<Task> Run)> GetTests() =>
     [
-        ("1. All 18 nodes have EN and RU catalogs and Markdown docs", TestAll18NodesEnRuAsync),
+        ("1. Shipped nodes have EN and RU catalogs and Markdown docs", TestShippedNodesEnRuAsync),
         ("2. Embedded resources work without external disk folders", TestEmbeddedFallbackAsync),
         ("3. External override takes priority and discovers new language without rebuild", TestExternalOverrideAndDynamicLangAsync),
         ("4. Third-party plugin without locales gets auto-generated Markdown", TestThirdPartyAutoDocsAsync),
@@ -49,11 +49,17 @@ internal static class NodeLocalizationTests
         return reg;
     }
 
-    private static Task TestAll18NodesEnRuAsync()
+    private static Task TestShippedNodesEnRuAsync()
     {
-        var reg = CreateFullRegistry();
         var srcRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
-        var svc = new NodeLocalizationService(reg, AppContext.BaseDirectory, srcRoot);
+        var configDir = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)).Parent?.Name ?? "Debug";
+        var hostBin = Path.Combine(srcRoot, "NaSeqMen.Host", "bin", configDir, "net11.0-windows");
+        var registry = new NodeRegistry();
+        registry.RegisterPlugin(new BasicNodesPlugin(), "built-in");
+        registry.RegisterPlugin(new ControlsNodesPlugin(), "built-in");
+        registry.RegisterPlugin(new ScriptingNodesPlugin(), "built-in");
+        PluginLoader.LoadFromDirectory(Path.Combine(hostBin, "plugins"), registry);
+        var svc = new NodeLocalizationService(registry, hostBin, devProjectsRoot: null);
 
         var langs = svc.GetAvailableLanguages();
         Assert.True(langs.Any(l => l.Code == "en"), "Available languages must include 'en'");
@@ -61,8 +67,11 @@ internal static class NodeLocalizationTests
 
         var enCatalog = svc.GetLocalizedCatalog("en");
         var ruCatalog = svc.GetLocalizedCatalog("ru");
-        Assert.Equal(18, enCatalog.Count);
-        Assert.Equal(18, ruCatalog.Count);
+        var expectedAdditions = new[] { "nasdeck.panel", "codex.chats", "antigravity.chats", "desktop.chat-inbox", "basic.comment" };
+        foreach (var typeId in expectedAdditions)
+            Assert.True(enCatalog.Any(node => node.TypeId == typeId), $"Shipped catalog should contain {typeId}");
+        Assert.True(enCatalog.Select(node => node.TypeId).Order().SequenceEqual(ruCatalog.Select(node => node.TypeId).Order()),
+            "EN and RU catalogs should contain the same node types");
 
         var ruSwitch = ruCatalog.Single(d => d.TypeId == "interception.hotkey-switch");
         Assert.True(ruSwitch.DisplayName != "Hotkey Switch", "Expected RU displayName for interception.hotkey-switch");
@@ -87,8 +96,6 @@ internal static class NodeLocalizationTests
         }
 
         // Also verify staged Host output has external locales folders for plugins and built-ins
-        var configDir = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)).Parent?.Name ?? "Debug";
-        var hostBin = Path.Combine(srcRoot, "NaSeqMen.Host", "bin", configDir, "net11.0-windows");
         Assert.True(File.Exists(Path.Combine(hostBin, "plugins", "NaSeqMen.Nodes.Interception", "locales", "ru", "interception.hotkey-switch.md")),
             "Expected staged external RU doc in plugins/NaSeqMen.Nodes.Interception/locales/ru/");
         Assert.True(File.Exists(Path.Combine(hostBin, "locales", "NaSeqMen.Nodes.Basic", "ru", "strings.json")),

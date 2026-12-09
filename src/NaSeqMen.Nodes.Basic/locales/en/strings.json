@@ -1,11 +1,16 @@
 {
   "categories": {
+    "Documentation": "Documentation",
     "Input": "Input",
     "Output": "Output",
     "Transform": "Transform",
     "Debug": "Debug"
   },
   "nodes": {
+    "basic.comment": {
+      "displayName": "Comment",
+      "description": "Displays Markdown on the canvas."
+    },
     "basic.keyboard-input": {
       "displayName": "Keyboard Input",
       "description": "Listens to passive physical keyboard events (Windows Raw Input) or emits test text on manual trigger.",

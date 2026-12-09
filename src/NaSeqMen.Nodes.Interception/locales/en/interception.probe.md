@@ -9,7 +9,7 @@ Because some programmable mice, macro pads, or composite USB keyboards emit unex
 ## Typical Scenarios
 
 - **Discovering hidden hardware mappings:** Enable **Monitor All Devices** on **Interception Hub**, connect **`All Events`** to **Input Probe**, and press any special button on a mouse or keypad to see both the exact slot/device that fired and the exact key/button sequence it emitted.
-- **Inspecting disruptive keys safely:** Click **Arm Capture** (with **Block When Armed** enabled) to inspect system keys such as `LWin`, `LWin+D`, `LAlt+F4`, or media/macro buttons without triggering Windows shortcuts while testing.
+- **Inspecting disruptive keys safely:** Click **Start capture** (with **Block When Armed** enabled) to inspect system keys such as `LWin`, `LWin+D`, `LAlt+F4`, or media/macro buttons without triggering Windows shortcuts while testing.
 - **Forwarding to Debug:** Wire the **`Observed`** output into a **Debug** node to inspect the full `FlowMessage` JSON payload (`hardwareId`, `deviceSlot`, `scanCode`, `rawState`).
 
 ## Ports
@@ -23,9 +23,9 @@ Because some programmable mice, macro pads, or composite USB keyboards emit unex
 
 ## Configuration & Usage
 
-### Live Monitoring vs. `Arm Capture` Blocking Trap
+### Live Monitoring vs. `Start capture` Blocking Trap
 - **Live Monitoring (Disarmed, default):** Every incoming stroke is logged to the live mini-terminal on the node card and immediately returned with `suppress = false`, so Windows receives normal input while you watch events stream by.
-- **Blocking Trap (`Arm Capture`):** Click **`Arm Capture`** on the node widget. When **Block When Armed** is enabled, incoming strokes are logged in the mini-terminal as blocked and suppressed before reaching Windows, so you can safely test keys or chords that would otherwise minimize windows, open Start, or close apps. Click again to disarm manually, or click **`Clear`** to wipe the terminal history.
+- **Blocking Trap (`Start capture`):** Click **`Start capture`** on the node widget. When **Block When Armed** is enabled, incoming strokes are logged in the mini-terminal as blocked and suppressed before reaching Windows, so you can safely test keys or chords that would otherwise minimize windows, open Start, or close apps. Click again to disarm manually, or click **`Clear`** to wipe the terminal history.
 
 ### Built-In Safety Failsafes
 Blocking live hardware input is protected by three independent automatic safeguards:
@@ -42,5 +42,5 @@ Blocking live hardware input is protected by three independent automatic safegua
 - **Terminal Lines** (`maxLines`, default `8`, range `3–25`) — Number of recent event rows kept in the mini-terminal.
 
 ### Tips
-- Remember to wire **`Return`** back to **`Return / Action`** if you want **Arm Capture** to actually suppress input. Without the return wire, **Input Probe** still logs events, but cannot block them.
+- Remember to wire **`Return`** back to **`Return / Action`** if you want **Start capture** to actually suppress input. Without the return wire, **Input Probe** still logs events, but cannot block them.
 - Once you identify the exact device slot and key/button names in the terminal, use those names directly in **Hotkey Switch**, **Stroke Action**, or **Chord Matcher**, and turn off **Monitor All Devices** on the Hub.

@@ -566,7 +566,7 @@ const KeyPicker = {
       if (rules.length === 0) {
         const empty = document.createElement("div");
         empty.className = "insp-desc";
-        empty.textContent = "No rules yet. Click + Add Rule to map e.g. LWin+D → LCtrl+X or X1 → LCtrl+C.";
+        empty.textContent = t("ic.emptyRules");
         listEl.appendChild(empty);
         return;
       }
@@ -581,7 +581,7 @@ const KeyPicker = {
         const chk = document.createElement("input");
         chk.type = "checkbox";
         chk.checked = rule.enabled;
-        chk.title = "Enable / Disable rule";
+        chk.title = t("ic.enableRule");
         chk.addEventListener("change", () => {
           rule.enabled = chk.checked;
           card.classList.toggle("is-disabled", !rule.enabled);
@@ -590,10 +590,10 @@ const KeyPicker = {
 
         const modeSel = document.createElement("select");
         modeSel.className = "rule-mode-sel";
-        for (const [mv, ml] of [["tapOnDown", "Tap"], ["mirrorHold", "Hold"], ["suppressOnly", "Block"]]) {
+        for (const [mv, ml] of [["tapOnDown", "ic.ruleTap"], ["mirrorHold", "ic.ruleHold"], ["suppressOnly", "ic.ruleBlock"]]) {
           const opt = document.createElement("option");
           opt.value = mv;
-          opt.textContent = ml;
+          opt.textContent = t(ml);
           if (rule.mode === mv) opt.selected = true;
           modeSel.appendChild(opt);
         }
@@ -606,7 +606,7 @@ const KeyPicker = {
         delBtn.type = "button";
         delBtn.className = "mini-btn danger";
         delBtn.textContent = "×";
-        delBtn.title = "Delete rule";
+        delBtn.title = t("ic.deleteRule");
         delBtn.addEventListener("click", () => {
           rules.splice(idx, 1);
           renderRows();
@@ -623,8 +623,8 @@ const KeyPicker = {
         fromRow.className = "rule-io-row";
         const fromLbl = document.createElement("span");
         fromLbl.className = "rule-io-lbl";
-        fromLbl.textContent = "In";
-        const fromCtrl = this.createInlineControl(rule.from, "e.g. LWin+D or X1", "keyCombo", (val) => {
+        fromLbl.textContent = t("ic.ruleInput");
+        const fromCtrl = this.createInlineControl(rule.from, t("ic.ruleInputExample"), "keyCombo", (val) => {
           rule.from = val;
           commit();
         });
@@ -634,8 +634,8 @@ const KeyPicker = {
         toRow.className = "rule-io-row";
         const toLbl = document.createElement("span");
         toLbl.className = "rule-io-lbl";
-        toLbl.textContent = "Out";
-        const toCtrl = this.createInlineControl(rule.to, "e.g. LCtrl+X", "keyCombo", (val) => {
+        toLbl.textContent = t("ic.ruleOutput");
+        const toCtrl = this.createInlineControl(rule.to, t("ic.ruleOutputExample"), "keyCombo", (val) => {
           rule.to = val;
           commit();
         });
@@ -643,7 +643,7 @@ const KeyPicker = {
         stepBtn.type = "button";
         stepBtn.className = "mini-btn";
         stepBtn.textContent = ",+";
-        stepBtn.title = "Append next sequence step (e.g. LCtrl+K, LCtrl+D)";
+        stepBtn.title = t("ic.ruleNextStep");
         const toInp = toCtrl.querySelector("input");
         const toRec = toCtrl.querySelector(".key-rec-btn");
         stepBtn.addEventListener("click", (e) => {
@@ -665,7 +665,7 @@ const KeyPicker = {
     const addBtn = document.createElement("button");
     addBtn.type = "button";
     addBtn.className = "btn-secondary rule-add-btn";
-    addBtn.textContent = "+ Add Rule";
+    addBtn.textContent = t("ic.addRule");
     addBtn.addEventListener("click", () => {
       rules.push({ from: "", to: "", mode: "tapOnDown", enabled: true });
       renderRows();

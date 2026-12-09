@@ -164,35 +164,32 @@ const HelpPanel = {
   },
 
   _renderInline(raw) {
-    let s = this._escapeHtml(raw);
-    // Inline code spans first (protect contents from bold/italic processing)
-    const codeSlots = [];
-    s = s.replace(/`([^`]+)`/g, (_, code) => {
-      const idx = codeSlots.length;
-      codeSlots.push(`<code>${code}</code>`);
-      return `\u0000CODE${idx}\u0000`;
-    });
-
-    // Links: only allow http(s) or # anchors
-    s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => {
-      const safeHref = href.trim();
-      if (/^(https?:\/\/|#)/i.test(safeHref)) {
-        return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    const tokens = /`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
+    let rendered = "";
+    let position = 0;
+    for (const match of raw.matchAll(tokens)) {
+      const [token, code, label, href, bold, italic] = match;
+      rendered += this._escapeHtml(raw.slice(position, match.index));
+      if (code !== undefined) {
+        rendered += `<code>${this._escapeHtml(code)}</code>`;
+      } else if (label !== undefined) {
+        const url = href.trim();
+        const caption = this._renderInline(label);
+        rendered += /^(https?:\/\/|#)/i.test(url)
+          ? `<a href="${this._escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${caption}</a>`
+          : caption;
+      } else if (bold !== undefined) {
+        rendered += `<strong>${this._escapeHtml(bold)}</strong>`;
+      } else {
+        rendered += `<em>${this._escapeHtml(italic)}</em>`;
       }
-      return label;
-    });
-
-    // Bold & italic
-    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-    s = s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
-
-    // Restore code spans
-    s = s.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeSlots[Number(idx)] || "");
-    return s;
+      position = match.index + token.length;
+    }
+    return rendered + this._escapeHtml(raw.slice(position));
   },
 
   renderMarkdown(md) {
-    const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
+    const lines = String(md || "").replace(/\r\n?/g, "\n").split("\n");
     const out = [];
     let i = 0;
 
@@ -287,7 +284,8 @@ const HelpPanel = {
       }
 
       // Paragraph
-      const pLines = [];
+      const pLines = [line.trim()];
+      i++;
       while (
         i < lines.length &&
         lines[i].trim() &&

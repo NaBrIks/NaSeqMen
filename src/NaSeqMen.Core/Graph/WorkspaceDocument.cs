@@ -13,6 +13,7 @@ public sealed class FlowTab
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
     public string Name { get; set; } = "Flow 1";
+    public string Description { get; set; } = string.Empty;
     public bool Enabled { get; set; } = true;
     public List<NodeInstance> Nodes { get; set; } = [];
     public List<EdgeConnection> Edges { get; set; } = [];

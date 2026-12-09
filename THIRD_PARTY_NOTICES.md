@@ -12,6 +12,8 @@ Below are the licenses and notices for third-party libraries, datasets, and opti
 - **License:** MIT License
 - **Compatibility with NaSeqMen (MIT):** Fully compatible (permissive).
 
+The NaSDeck panel plug-in includes Microsoft's `System.Formats.Cbor` under the MIT License. The package implements the CBOR reader and writer used for the authenticated panel connection. [Microsoft .NET sources](https://github.com/dotnet/dotnet)
+
 ---
 
 ## 2. USB IDs Repository (`usb.ids`)
@@ -63,3 +65,7 @@ POSSIBILITY OF SUCH DAMAGE.
 ## 4. OBS WebSocket v5 Protocol
 
 - `NaSeqMen.Nodes.Obs` communicates over standard WebSockets (`System.Net.WebSockets.ClientWebSocket`) with a user's running **OBS Studio** instance using the public OBS WebSocket v5 protocol specification. No OBS source code or libraries are bundled.
+
+## 5. Tabler Icons
+
+The editor uses the local Tabler Icons font from UI.TechnicalShell. The MIT notice is included next to the font. [License](src/NaSeqMen.Host/wwwroot/technical-shell/icons/LICENSE.txt)

@@ -33,12 +33,6 @@ const Api = {
     return res.json();
   },
 
-  async resetWorkspace() {
-    const res = await fetch("/api/workspace/reset", { method: "POST" });
-    if (!res.ok) throw new Error("Failed to reset workspace");
-    return res.json();
-  },
-
   async triggerNode(nodeId, payload = null) {
     const res = await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/trigger`, {
       method: "POST",

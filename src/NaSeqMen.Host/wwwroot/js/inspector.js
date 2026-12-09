@@ -1,3 +1,75 @@
+function createInspectorEnabledField(enabled, onChanged) {
+  const field = document.createElement("div");
+  field.className = "insp-field";
+  const label = document.createElement("label");
+  label.className = "insp-check";
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  check.checked = enabled;
+  check.addEventListener("change", () => onChanged(check.checked));
+  label.append(check, document.createTextNode(t("inspector.enabled")));
+  field.appendChild(label);
+  return field;
+}
+
+function renderFlowInspector(flow, callbacks) {
+  const container = document.getElementById("inspector-body");
+  container.replaceChildren();
+  if (!flow) return;
+
+  const section = document.createElement("div");
+  section.className = "insp-section";
+  const heading = document.createElement("div");
+  heading.className = "insp-title";
+  heading.textContent = t("inspector.flow");
+
+  const nameField = document.createElement("div");
+  nameField.className = "insp-field";
+  const label = document.createElement("label");
+  label.htmlFor = "flow-name";
+  label.textContent = t("inspector.title");
+  const name = document.createElement("input");
+  name.id = label.htmlFor;
+  name.type = "text";
+  name.value = flow.name;
+  name.addEventListener("change", () => {
+    const previous = flow.name;
+    flow.name = name.value.trim() || previous;
+    name.value = flow.name;
+    if (flow.name !== previous) {
+      callbacks.onChanged();
+      callbacks.onNameChanged();
+    }
+  });
+  nameField.append(label, name);
+
+  const enabled = createInspectorEnabledField(flow.enabled, (value) => {
+    flow.enabled = value;
+    callbacks.onChanged();
+  });
+
+  const description = document.createElement("details");
+  description.className = "insp-field flow-description";
+  description.open = !flow.description?.trim();
+  const summary = document.createElement("summary");
+  summary.textContent = t("inspector.flowDescription");
+  const text = document.createElement("textarea");
+  text.rows = 5;
+  text.setAttribute("aria-label", summary.textContent);
+  text.value = flow.description ?? "";
+  const preview = document.createElement("article");
+  preview.className = "help-md graph-markdown";
+  preview.innerHTML = HelpPanel.renderMarkdown(flow.description);
+  text.addEventListener("input", () => {
+    flow.description = text.value;
+    preview.innerHTML = HelpPanel.renderMarkdown(text.value);
+    callbacks.onChanged();
+  });
+  description.append(summary, text);
+  section.append(heading, nameField, enabled, description, preview);
+  container.appendChild(section);
+}
+
 function renderInspector(node, descriptor, callbacks) {
   const container = document.getElementById("inspector-body");
   container.innerHTML = "";
@@ -25,20 +97,12 @@ function renderInspector(node, descriptor, callbacks) {
   titleField.appendChild(titleInput);
   general.appendChild(titleField);
 
-  const enabledField = document.createElement("div");
-  enabledField.className = "insp-field";
-  const enabledLabel = document.createElement("label");
-  enabledLabel.className = "insp-check";
-  const enabledCheck = document.createElement("input");
-  enabledCheck.type = "checkbox";
-  enabledCheck.checked = node.enabled;
-  enabledCheck.addEventListener("change", () => {
-    node.enabled = enabledCheck.checked;
-    callbacks.onChanged();
-  });
-  enabledLabel.append(enabledCheck, document.createTextNode(t("inspector.enabled")));
-  enabledField.appendChild(enabledLabel);
-  general.appendChild(enabledField);
+  if (!descriptor.editorOnly) {
+    general.appendChild(createInspectorEnabledField(node.enabled, (value) => {
+      node.enabled = value;
+      callbacks.onChanged();
+    }));
+  }
 
   if (descriptor.description) {
     const descEl = document.createElement("div");
@@ -120,7 +184,9 @@ function renderInspector(node, descriptor, callbacks) {
           field.appendChild(sel);
         } else if (p.kind === "multiline") {
           const ta = document.createElement("textarea");
-          ta.rows = 8;
+          ta.id = `node-parameter-${p.key}`;
+          lbl.htmlFor = ta.id;
+          ta.rows = descriptor.widgetKind === "markdown" ? 5 : 8;
           ta.className = "insp-code";
           ta.spellcheck = false;
           ta.value = val;
@@ -174,21 +240,19 @@ function renderInspector(node, descriptor, callbacks) {
     const headTitle = document.createElement("div");
     headTitle.className = "insp-title";
     headTitle.style.marginBottom = "0";
-    headTitle.textContent = isHubNode ? "Devices & Hub Channels" : "Connected Devices";
+    headTitle.textContent = t(isHubNode ? "ic.hubChannels" : "ic.connectedDevices");
 
     const scanBtn = document.createElement("button");
     scanBtn.type = "button";
     scanBtn.className = "mini-btn";
-    scanBtn.textContent = "↻ Scan";
-    scanBtn.title = "Rescan connected Interception keyboards and mice";
+    scanBtn.textContent = `↻ ${t("ic.scan")}`;
+    scanBtn.title = t("ic.scanTitle");
     head.append(headTitle, scanBtn);
 
     const hint = document.createElement("div");
     hint.className = "insp-desc";
     hint.style.marginBottom = "6px";
-    hint.textContent = isHubNode
-      ? "Check a device to expose its Hub port (up to 10 keyboards + 10 mice), or pick a specific channel. Press Deploy to activate."
-      : "Select a physical keyboard or mouse below, then press Deploy to hook it.";
+    hint.textContent = t(isHubNode ? "ic.hubHint" : "ic.deviceHint");
 
     const devList = document.createElement("div");
     devList.className = "ic-dev-list";
@@ -220,7 +284,7 @@ function renderInspector(node, descriptor, callbacks) {
     const renderDevices = (snap) => {
       devList.innerHTML = "";
       if (!snap) {
-        devList.innerHTML = `<div class="insp-desc">Scanning devices…</div>`;
+        devList.innerHTML = `<div class="insp-desc">${t("ic.scanning")}</div>`;
         return;
       }
       if (!snap.driverAvailable) {
@@ -234,7 +298,7 @@ function renderInspector(node, descriptor, callbacks) {
       }
       const devices = snap.devices || [];
       if (devices.length === 0) {
-        devList.innerHTML = `<div class="insp-desc">No devices detected. Click ↻ Scan.</div>`;
+        devList.innerHTML = `<div class="insp-desc">${t("ic.noDevices")}</div>`;
         return;
       }
 
@@ -242,16 +306,16 @@ function renderInspector(node, descriptor, callbacks) {
         const groups = [
           {
             kind: "keyboard",
-            title: "Keyboards",
+            title: t("ic.keyboards"),
             prefix: "kb",
-            labelPrefix: "KB",
+            labelPrefix: t("ic.keyboardChannel"),
             keys: Array.from({ length: 10 }, (_, i) => `kb${i + 1}Filter`),
           },
           {
             kind: "mouse",
-            title: "Mice",
+            title: t("ic.mice"),
             prefix: "mouse",
-            labelPrefix: "Mouse",
+            labelPrefix: t("ic.mouseChannel"),
             keys: Array.from({ length: 10 }, (_, i) => `mouse${i + 1}Filter`),
           },
         ];
@@ -276,7 +340,7 @@ function renderInspector(node, descriptor, callbacks) {
             chk.type = "checkbox";
             chk.className = "ic-dev-chk";
             chk.checked = Boolean(assignedKey);
-            chk.title = assignedKey ? "Uncheck to disconnect from Hub port" : "Check to assign to next free Hub port";
+            chk.title = t(assignedKey ? "ic.unassign" : "ic.assign");
             chk.addEventListener("change", () => {
               if (chk.checked) {
                 const freeKey = grp.keys.find((k) => !String(node.parameters?.[k] || "").trim());
@@ -312,10 +376,10 @@ function renderInspector(node, descriptor, callbacks) {
 
             const sel = document.createElement("select");
             sel.className = "ic-port-sel";
-            sel.title = "Choose Hub output port for this device";
+            sel.title = t("ic.choosePort");
             const offOpt = document.createElement("option");
             offOpt.value = "";
-            offOpt.textContent = "— Off";
+            offOpt.textContent = t("ic.off");
             if (!assignedKey) offOpt.selected = true;
             sel.appendChild(offOpt);
 
@@ -361,13 +425,19 @@ function renderInspector(node, descriptor, callbacks) {
 
             const info = document.createElement("div");
             info.className = "ic-dev-info";
-            info.innerHTML = `<div class="ic-dev-name">Offline / Custom filter</div><div class="ic-dev-hwid">${rawVal}</div>`;
+            const name = document.createElement("div");
+            name.className = "ic-dev-name";
+            name.textContent = t("ic.offline");
+            const hardwareId = document.createElement("div");
+            hardwareId.className = "ic-dev-hwid";
+            hardwareId.textContent = rawVal;
+            info.append(name, hardwareId);
 
             const clr = document.createElement("button");
             clr.type = "button";
             clr.className = "mini-btn danger";
             clr.textContent = "×";
-            clr.title = "Clear filter";
+            clr.title = t("ic.clearFilter");
             clr.addEventListener("click", () => {
               node.parameters[k] = "";
               callbacks.onChanged();
@@ -409,7 +479,7 @@ function renderInspector(node, descriptor, callbacks) {
 
           const mark = document.createElement("span");
           mark.className = "ic-sel-mark";
-          mark.textContent = isSelected ? "● Active" : "Select";
+          mark.textContent = t(isSelected ? "ic.selected" : "ic.select");
 
           row.append(badge, info, mark);
           row.addEventListener("click", () => {
@@ -476,6 +546,8 @@ function renderInspector(node, descriptor, callbacks) {
 
     container.appendChild(pSec);
   }
+
+  if (!descriptor.inputs?.length && !descriptor.outputs?.length) return;
 
   // Ports section
   const portsSec = document.createElement("div");

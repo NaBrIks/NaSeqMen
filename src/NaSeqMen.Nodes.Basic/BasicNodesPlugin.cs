@@ -13,5 +13,6 @@ public sealed class BasicNodesPlugin : INodePlugin
         yield return () => new ToUpperNode();
         yield return () => new KeyboardOutputNode();
         yield return () => new DebugNode();
+        yield return () => new CommentNode();
     }
 }

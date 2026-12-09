@@ -6,6 +6,12 @@
 
 Whenever multiple rules share a prefix modifier (such as `LWin+D`, `LWin+E`, and `LWin+F`), **Hotkey Switch** buffers that modifier once, tests every matching rule in priority order (most-specific modifier combinations first), and automatically replays the modifier to Windows if no rule matches.
 
+## First rule
+
+1. Connect the selected device or Hub channel to the switch's **Event** input.
+2. Connect **Return** to the source node's **Return / Action** input. Connect **Matched** to **Debug** to observe matches.
+3. In Properties, add a rule with **In** set to `X1`, **Out** set to `LCtrl+C`, and **Tap** selected. Deploy the graph and test the side button on the chosen mouse.
+
 ## Typical Scenarios
 
 - **Shared-modifier shortcut layer:** Remap `LWin+D -> LCtrl+X` and `LWin+E -> LCtrl+V` while keeping all other `LWin` shortcuts (`LWin+L`, `LWin+R`, bare `LWin` tap) working normally via **Replay Unmatched Mod**.

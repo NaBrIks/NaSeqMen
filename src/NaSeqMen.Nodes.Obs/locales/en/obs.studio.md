@@ -4,6 +4,12 @@
 
 **OBS Studio** connects to OBS Studio (version 28+ built-in WebSocket v5 server) with automatic reconnect. It provides bidirectional control over scenes, audio volumes, mute states, recording, streaming, and arbitrary WebSocket v5 requests, while streaming live audio VU meters and state-change events back into your flow. An inline status widget displays connection state, OBS version, and interactive scene switching.
 
+## First connection
+
+1. Start OBS Studio and enable the server in **Tools → WebSocket Server Settings**. Note the port and password shown in OBS.
+2. Add the **OBS Studio** node. Use `127.0.0.1` when OBS runs on the same PC. Otherwise, enter the OBS computer's address. Set the port and password and click **Deploy**.
+3. Connect **Status / Response** to **Debug**. To check the connection, create a virtual button with the value `GetVersion` and connect **Press** to **Raw Request**. Press the button. An `obs.response` event confirms that OBS received the request without changing recording or streaming.
+
 ## Typical Scenarios
 
 - **Live studio mixer on the canvas:** Wire a **Virtual Slider** (`value`) -> `volume`, **Virtual Button** (`press`) -> `mute`, and loop `volumeChanged` / `muteChanged` back to the controls' `set` inputs while sending `vuLevel` to a **VU Meter**.

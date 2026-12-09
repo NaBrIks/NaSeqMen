@@ -203,10 +203,10 @@ const NodeWidgets = {
   _buildInputProbe(host, node, interactFn) {
     host.innerHTML = `
       <div class="probe-controls">
-        <button type="button" class="probe-arm-btn">Arm Capture</button>
-        <button type="button" class="mini-btn probe-clear" title="Clear terminal">Clear</button>
+        <button type="button" class="probe-arm-btn">${t("ic.probeArm")}</button>
+        <button type="button" class="mini-btn probe-clear" title="${t("ic.probeClearTitle")}">${t("ic.probeClear")}</button>
       </div>
-      <div class="probe-term"><div class="probe-empty">Waiting for strokes… (Esc disarms)</div></div>
+      <div class="probe-term"><div class="probe-empty">${t("ic.probeWaiting")}</div></div>
     `;
     host.querySelector(".probe-arm-btn").addEventListener("click", (e) => {
       e.stopPropagation();
@@ -398,16 +398,19 @@ const NodeWidgets = {
         btn.classList.toggle("is-armed", Boolean(state.armed));
         btn.classList.toggle("is-blocking", Boolean(state.blocking));
         if (state.armed) {
-          btn.textContent = state.blocking
-            ? `● BLOCKING (${state.remainingSec ?? 0}s) — Stop`
-            : `● Armed (${state.remainingSec ?? 0}s) — Stop`;
+          btn.textContent = t(state.blocking ? "ic.probeBlocking" : "ic.probeCapturing")
+            .replace("{s}", state.remainingSec ?? 0);
         } else {
-          btn.textContent = state.reason ? `Arm (${state.reason})` : "Arm Capture";
+          const reason = {
+            "idle timeout": t("ic.probeIdleTimeout"),
+            "max duration": t("ic.probeMaxDuration"),
+          }[state.reason] || state.reason;
+          btn.textContent = reason ? `${t("ic.probeArm")} (${reason})` : t("ic.probeArm");
         }
       }
       if (term && Array.isArray(state.lines)) {
         if (state.lines.length === 0) {
-          term.innerHTML = `<div class="probe-empty">Waiting for strokes… (Esc disarms)</div>`;
+          term.innerHTML = `<div class="probe-empty">${t("ic.probeWaiting")}</div>`;
         } else {
           term.innerHTML = state.lines.map((l) => `
             <div class="probe-line${l.blocked ? " is-blocked" : ""}">
@@ -415,7 +418,7 @@ const NodeWidgets = {
               <span class="probe-ph">${l.phase || ""}</span>
               <span class="probe-key">${l.key || ""}</span>
               <span class="probe-ex">${l.extra || ""}</span>
-              ${l.blocked ? '<span class="probe-blk">BLK</span>' : ""}
+              ${l.blocked ? `<span class="probe-blk">${t("ic.probeBlocked")}</span>` : ""}
             </div>
           `).join("");
           term.scrollTop = term.scrollHeight;
