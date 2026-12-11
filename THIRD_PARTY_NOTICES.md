@@ -1,6 +1,6 @@
 # Third-Party Notices & License Compatibility
 
-NaSeqMen's own source code is licensed under the **MIT License** (see [LICENSE](LICENSE)).
+NaSeqMen's application source code (host, engine, editor, and built-in plugins) is licensed under the **PolyForm Noncommercial License 1.0.0** (see [LICENSE](LICENSE) and [ADDITIONAL_PERMISSIONS.md](ADDITIONAL_PERMISSIONS.md)), while the `NaSeqMen.Core` plugin contract SDK remains licensed under the **MIT License** (see [src/NaSeqMen.Core/LICENSE](src/NaSeqMen.Core/LICENSE)).
 
 Below are the licenses and notices for third-party libraries, datasets, and optional external runtime integrations used by NaSeqMen.
 
