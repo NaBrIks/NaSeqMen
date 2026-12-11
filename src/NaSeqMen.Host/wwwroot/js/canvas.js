@@ -208,6 +208,12 @@ class NodeCanvas {
     // Header
     const header = document.createElement("div");
     header.className = "node-header";
+    if (!desc?.editorOnly) {
+      el.classList.add("runtime-node");
+      const state = document.createElement("span");
+      state.className = "node-runtime-state";
+      header.appendChild(state);
+    }
 
     const collapseBtn = document.createElement("button");
     collapseBtn.type = "button";
@@ -415,7 +421,6 @@ class NodeCanvas {
     socket.dataset.portId = port.id;
     socket.dataset.dir = dir;
     socket.dataset.dataType = port.dataType;
-    socket.title = `${port.label} (${port.dataType})`;
 
     socket.addEventListener("mousedown", (e) => {
       if (e.button !== 0) return;
@@ -436,6 +441,8 @@ class NodeCanvas {
     } else {
       row.append(tag, label, socket);
     }
+
+    this.cb.onPort?.(row, nodeId, port, dir);
 
     return row;
   }

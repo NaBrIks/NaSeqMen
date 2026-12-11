@@ -511,6 +511,27 @@ html, body, #app {
   opacity: 0.52;
 }
 
+.node-card.runtime-running {
+  background: color-mix(in srgb, var(--bg-node) 94%, var(--text));
+}
+
+.runtime-node:not(.runtime-running) .node-header {
+  background: color-mix(in srgb, var(--node-color, #4b5563) 60%, var(--bg-node));
+}
+
+.node-runtime-state {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+}
+
+.runtime-running .node-runtime-state {
+  background: #34d399;
+}
+
 .node-card.active-flash {
   border-color: #34d399 !important;
   box-shadow: 0 0 0 2.5px #34d399, 0 0 22px rgba(52, 211, 153, 0.7);
@@ -871,6 +892,59 @@ html, body, #app {
 }
 
 /* Debug List */
+#debug-filter {
+  min-width: 0;
+}
+
+.debug-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.debug-scope input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.insp-live-port > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.insp-live-port > summary > span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.insp-live-port .insp-port-name {
+  flex: 1 1 60%;
+}
+
+.insp-live-port .insp-port-value {
+  flex: 1 1 40%;
+  text-align: right;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+}
+
+.insp-live-port pre {
+  margin: 2px 0 4px;
+  padding: 5px 8px;
+  max-height: 230px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 11px/1.4 var(--font-mono);
+  background: var(--bg-input);
+  user-select: text;
+}
+
 .debug-list {
   flex: 1;
   overflow-y: auto;
@@ -907,13 +981,29 @@ html, body, #app {
   margin-bottom: 4px;
 }
 
+.debug-item-head > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .debug-item-time {
   color: var(--text-dim);
+  flex-shrink: 0;
 }
 
 .debug-item-node {
   color: #60a5fa;
   font-weight: 600;
+}
+
+.debug-item-flow {
+  display: none;
+}
+
+.debug-all-flows .debug-item-flow {
+  display: block;
 }
 
 .debug-item-tag {

@@ -8,7 +8,7 @@ internal record PanelState(int Request, bool Ok, string Error, string Device, st
     int Generation, string[] Profiles, string[] Channels, string Theme);
 internal record PanelStateUpdate(PanelState State, bool ProfileChanged, bool ReportTheme);
 internal record PanelEvent(string Profile, int Generation, string Channel, string Value);
-internal record Notification(string Id, string Title, string State, string Source);
+internal record Notification(string Id, string Title, string State, string Source, string Model, string ReasoningEffort);
 internal readonly record struct NotificationChunk(IReadOnlyList<Notification> Rows, int Offset)
 {
     public int Count => Math.Min(10, Rows.Count - Offset);
@@ -17,6 +17,7 @@ internal readonly record struct NotificationChunk(IReadOnlyList<Notification> Ro
 internal static class PanelProtocol
 {
     internal const int Read = 12, Select = 13, Write = 14, SetTheme = 17;
+    private const int SupportedRevision = 2;
 
     internal static bool IsTheme(string? theme) => theme is "light" or "cream" or "emerald" or "dark";
 
@@ -51,11 +52,13 @@ internal static class PanelProtocol
             for (int i = 0; i < part.Count; i++)
             {
                 var row = part.Rows[part.Offset + i];
-                w.WriteStartMap(4);
+                w.WriteStartMap(6);
                 w.WriteTextString("id"); w.WriteTextString(row.Id);
                 w.WriteTextString("title"); w.WriteTextString(row.Title);
                 w.WriteTextString("state"); w.WriteTextString(row.State);
                 w.WriteTextString("source"); w.WriteTextString(row.Source);
+                w.WriteTextString("model"); w.WriteTextString(row.Model);
+                w.WriteTextString("reasoningEffort"); w.WriteTextString(row.ReasoningEffort);
                 w.WriteEndMap();
             }
             w.WriteEndArray();
@@ -74,15 +77,17 @@ internal static class PanelProtocol
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in data.EnumerateArray())
         {
-            static string Field(JsonElement item, string name)
+            static string Field(JsonElement item, string name, int maxBytes = 96, bool allowEmpty = false)
             {
                 if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty(name, out var value) ||
-                    value.ValueKind != JsonValueKind.String || value.GetString() is not { Length: > 0 } text ||
-                    Encoding.UTF8.GetByteCount(text) > 96 || text.Any(char.IsControl))
+                    value.ValueKind != JsonValueKind.String || value.GetString() is not { } text ||
+                    (!allowEmpty && text.Length == 0) || Encoding.UTF8.GetByteCount(text) > maxBytes ||
+                    text.Any(char.IsControl))
                     throw new InvalidDataException("nasdeck.invalidCollection");
                 return text;
             }
-            var row = new Notification(Field(item, "id"), Field(item, "title"), Field(item, "state"), Field(item, "source"));
+            var row = new Notification(Field(item, "id"), Field(item, "title"), Field(item, "state"), Field(item, "source"),
+                Field(item, "model", 48, allowEmpty: true), Field(item, "reasoningEffort", 16, allowEmpty: true));
             if (!ids.Add(row.Id) || row.State is not ("working" or "ready" or "attention" or "read") ||
                 row.Source is not ("codex" or "antigravity" or "claude"))
                 throw new InvalidDataException("nasdeck.invalidCollection");
@@ -134,11 +139,13 @@ internal static class PanelProtocol
             }
         }
         r.ReadEndMap();
-        if (request < 0 || generation < 1 || revision != 1 || ok is null || error is null ||
+        if (request < 0 || generation < 1 || revision < 1 || ok is null || error is null ||
             string.IsNullOrEmpty(device) || string.IsNullOrEmpty(profile) || profiles is null ||
             !profiles.Contains(profile) || !IsTheme(theme) || channels is null ||
             !new[] { "open", "notifications", "trigger" }.All(channels.Contains))
             throw Invalid();
+        if (revision != SupportedRevision)
+            throw new InvalidDataException("nasdeck.unsupportedRevision");
         return new PanelState(request, ok.Value, error, device, profile, revision, generation, profiles, channels, theme!);
     }
 

@@ -6,7 +6,8 @@ using System.Text.Json;
 namespace NaSeqMen.Nodes.Codex;
 
 internal sealed record ChatNotification(string Id, string Title, string State, Guid ThreadId, string TurnId,
-    bool? DesktopUnread = null, DateTimeOffset? OpenedAt = null, bool AwaitingAnswer = false);
+    bool? DesktopUnread = null, DateTimeOffset? OpenedAt = null, bool AwaitingAnswer = false,
+    string Model = "", string ReasoningEffort = "");
 
 internal static class CodexDesktopSource
 {
@@ -15,7 +16,8 @@ internal static class CodexDesktopSource
           EXISTS (SELECT 1 FROM history.thread_items AS i
                   WHERE i.thread_id = u.thread_id AND i.turn_id = u.turn_id
                     AND i.item_type = 'agentMessage' AND substr(i.item_id, 1, 5) = 'call_'
-                    AND instr(i.item_json, '"delivery"') > 0)
+                    AND instr(i.item_json, '"delivery"') > 0),
+          t.model, t.reasoning_effort
         FROM threads AS t
         JOIN history.thread_turns AS u ON u.thread_id = t.id AND u.rollout_ordinal = (
             SELECT max(latest.rollout_ordinal) FROM history.thread_turns AS latest WHERE latest.thread_id = t.id
@@ -46,7 +48,7 @@ internal static class CodexDesktopSource
             if (!Guid.TryParseExact(cursor.Text(0), "D", out var threadId))
                 continue;
 
-            var title = TruncateTitle(cursor.Text(1));
+            var title = DisplayText(cursor.Text(1), 96);
             var turnId = cursor.Text(2);
             var state = cursor.Text(3) switch
             {
@@ -55,9 +57,12 @@ internal static class CodexDesktopSource
                 _ => "attention"
             };
             var id = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{threadId:D}/{turnId}")));
-            var awaitingAnswer = cursor.Text(4) == "1" && CodexQuestions.IsPending(db, threadId, turnId, cancellationToken);
+            var awaitingAnswer = state == "working" && cursor.Text(4) == "1" &&
+                CodexQuestions.IsPending(db, threadId, turnId, cancellationToken);
             notifications.Add(new ChatNotification(id, title, state, threadId, turnId, unread?.Contains(threadId),
-                AwaitingAnswer: awaitingAnswer));
+                AwaitingAnswer: awaitingAnswer,
+                Model: DisplayText(cursor.Text(5).Trim(), 48),
+                ReasoningEffort: DisplayText(cursor.Text(6).Trim(), 16)));
         }
         return notifications.ToArray();
     }
@@ -91,12 +96,11 @@ internal static class CodexDesktopSource
         return result;
     }
 
-    private static string TruncateTitle(string title)
+    private static string DisplayText(string text, int maxBytes)
     {
-        const int maxBytes = 96;
-        var result = new StringBuilder(Math.Min(title.Length, maxBytes));
+        var result = new StringBuilder(Math.Min(text.Length, maxBytes));
         var bytes = 0;
-        foreach (var rune in title.EnumerateRunes())
+        foreach (var rune in text.EnumerateRunes())
         {
             if (bytes + rune.Utf8SequenceLength > maxBytes)
                 break;

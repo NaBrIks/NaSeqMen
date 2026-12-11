@@ -32,7 +32,8 @@ public sealed class CodexNodesPlugin : INodePlugin
                     source = "codex-desktop-local",
                     notifications = rows.Select(row => new
                     {
-                        id = row.Id, title = row.Title, state = row.State, turnId = row.TurnId
+                        id = row.Id, title = row.Title, state = row.State, turnId = row.TurnId,
+                        model = row.Model, reasoningEffort = row.ReasoningEffort
                     }).ToArray()
                 };
             }

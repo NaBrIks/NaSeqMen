@@ -17,6 +17,9 @@ internal static class AntigravityWindow
             throw new InvalidOperationException("antigravity.desktop_not_running");
 
         var hwnd = app.MainWindowHandle;
+        if (FindLink(AutomationElement.FromHandle(hwnd), conversationId) is null)
+            throw new InvalidOperationException("antigravity.conversation_not_visible");
+
         if (DesktopForeground.ProcessId() != app.Id)
         {
             using var activation = Process.Start(new ProcessStartInfo(app.MainModule!.FileName) { UseShellExecute = true });
@@ -24,12 +27,8 @@ internal static class AntigravityWindow
             DesktopForeground.BringForward(hwnd);
         }
 
-        var document = WaitUntil(() =>
-            DesktopForeground.ProcessId() == app.Id ? FindConversationDocument() : null, cancellationToken);
-        if (document is null)
-            throw new InvalidOperationException("antigravity.window_unavailable");
-
-        var link = FindLink(document, conversationId);
+        var link = WaitUntil(() => DesktopForeground.ProcessId() == app.Id
+            ? FindLink(AutomationElement.FromHandle(hwnd), conversationId) : null, cancellationToken);
         if (link is null)
             throw new InvalidOperationException("antigravity.conversation_not_visible");
 
@@ -52,17 +51,6 @@ internal static class AntigravityWindow
                 process.Dispose();
         }
         return selected;
-    }
-
-    private static AutomationElement? FindConversationDocument()
-    {
-        for (var element = AutomationElement.FocusedElement; element is not null;
-             element = TreeWalker.RawViewWalker.GetParent(element))
-        {
-            if (element.Current.ControlType == ControlType.Document)
-                return element;
-        }
-        return null;
     }
 
     private static InvokePattern? FindLink(AutomationElement document, Guid id)

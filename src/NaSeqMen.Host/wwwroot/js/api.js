@@ -87,8 +87,9 @@ const Api = {
     return res.json();
   },
 
-  async clearDebug() {
-    await fetch("/api/debug", { method: "DELETE" });
+  async clearDebug(flowId) {
+    const query = flowId == null ? "" : `?flowId=${encodeURIComponent(flowId)}`;
+    await fetch(`/api/debug${query}`, { method: "DELETE" });
   },
 
   subscribeEvents(onEvent, onStatus) {

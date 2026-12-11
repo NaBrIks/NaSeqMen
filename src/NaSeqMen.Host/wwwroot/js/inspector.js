@@ -557,15 +557,25 @@ function renderInspector(node, descriptor, callbacks) {
   list.className = "insp-port-list";
 
   const makePortRowEl = (port) => {
-    const row = document.createElement("div");
+    const details = document.createElement("details");
+    details.className = "insp-live-port";
+    const row = document.createElement("summary");
     row.className = "insp-port-row";
-    const arrow = port.direction === "input" ? "→" : "←";
-    row.innerHTML = `
-      <span class="insp-port-dot" style="background:${getPortColor(port.dataType)}"></span>
-      <span>${port.direction === "input" ? "IN" : "OUT"} ${arrow} <strong>${port.label}</strong></span>
-      <span style="margin-left:auto;color:var(--text-dim);font-family:var(--font-mono);font-size:10px">${port.dataType}</span>
-    `;
-    return row;
+    const dot = document.createElement("span");
+    dot.className = "insp-port-dot";
+    dot.style.background = getPortColor(port.dataType);
+    const label = document.createElement("span");
+    label.className = "insp-port-name";
+    label.textContent = `${t(port.direction === "input" ? "port.input" : "port.output")} · ${port.label}`;
+    const value = document.createElement("span");
+    value.className = "insp-port-value";
+    const full = document.createElement("pre");
+    row.append(dot, label, value);
+    details.append(row, full);
+    callbacks.onPort(row, node.id, port, port.direction);
+    details.addEventListener("toggle", () => callbacks.refreshPort(row));
+    full.addEventListener("pointerleave", () => callbacks.refreshPort(row));
+    return details;
   };
 
   const unusedHubPorts = [];

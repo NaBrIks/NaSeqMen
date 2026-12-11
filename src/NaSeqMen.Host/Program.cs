@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ModelContextProtocol.AspNetCore;
 using NaSeqMen.Core.Devices;
 using NaSeqMen.Core.Graph;
 using NaSeqMen.Engine;
@@ -81,6 +82,8 @@ builder.Services.AddSingleton<IDeviceChangeMonitor>(deviceMonitor);
 builder.Services.AddSingleton(localization);
 builder.Services.AddSingleton(store);
 builder.Services.AddSingleton(engine);
+builder.Services.AddMcpServer().WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
+    .WithTools<DiagnosticsTools>();
 
 var port = Environment.GetEnvironmentVariable("NASEQMEN_PORT") ?? "17980";
 var editorUrl = $"http://127.0.0.1:{port}";
@@ -128,6 +131,16 @@ app.UseStaticFiles(new StaticFileOptions
     },
 });
 
+app.MapMcp("/mcp").RequireHost("127.0.0.1", "localhost").AddEndpointFilter(async (context, next) =>
+{
+    var request = context.HttpContext.Request;
+    if (request.Headers.TryGetValue("Origin", out var origin) &&
+        !string.Equals(origin.ToString(), $"{request.Scheme}://{request.Host}", StringComparison.Ordinal))
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+
+    return await next(context);
+});
+
 // --- REST API ---
 
 app.MapGet("/api/catalog", (string? lang, NodeLocalizationService loc) => Results.Ok(loc.GetLocalizedCatalog(lang)));
@@ -173,6 +186,7 @@ app.MapGet("/api/workspace", (FlowEngine eng) => Results.Ok(eng.CurrentWorkspace
 app.MapGet("/api/state", (FlowEngine eng) => Results.Ok(new
 {
     paused = eng.IsPaused,
+    runningNodeIds = eng.GetRunningNodeIds(),
     widgets = eng.GetWidgetStates(),
     statuses = eng.GetNodeStatuses(),
 }));
@@ -220,10 +234,27 @@ app.MapPost("/api/nodes/{nodeId}/interact", async (string nodeId, InteractReques
 
 app.MapGet("/api/debug", (FlowEngine eng) => Results.Ok(eng.GetDebugHistory()));
 
-app.MapDelete("/api/debug", (FlowEngine eng) =>
+app.MapDelete("/api/debug", (string? flowId, FlowEngine eng) =>
 {
-    eng.ClearDebugHistory();
+    eng.ClearDebugHistory(flowId);
     return Results.Ok(new { ok = true });
+});
+
+app.MapGet("/api/nodes/{nodeId}/port-values", async (string nodeId, HttpContext ctx, FlowEngine eng, CancellationToken ct) =>
+{
+    using var stream = eng.ObservePorts(nodeId);
+    ctx.Response.Headers.ContentType = "text/event-stream";
+    ctx.Response.Headers.CacheControl = "no-store";
+    await ctx.Response.WriteAsync(": observing\n\n", ct);
+    await ctx.Response.Body.FlushAsync(ct);
+
+    await foreach (var sample in stream.Reader.ReadAllAsync(ct))
+    {
+        await ctx.Response.Body.WriteAsync("data: "u8.ToArray(), ct);
+        await ctx.Response.Body.WriteAsync(PortValueJson.Serialize(sample), ct);
+        await ctx.Response.Body.WriteAsync("\n\n"u8.ToArray(), ct);
+        await ctx.Response.Body.FlushAsync(ct);
+    }
 });
 
 // --- Server-Sent Events stream for live wire activity, widgets, debug entries & status ---
@@ -237,7 +268,7 @@ app.MapGet("/api/events", async (HttpContext ctx, FlowEngine eng, CancellationTo
     var (subId, reader) = eng.Subscribe();
     try
     {
-        var initJson = JsonSerializer.Serialize(new { kind = "engine.state", data = new { paused = eng.IsPaused } }, jsonOptions);
+        var initJson = JsonSerializer.Serialize(new { kind = "engine.state", data = new { paused = eng.IsPaused, runningNodeIds = eng.GetRunningNodeIds() } }, jsonOptions);
         await ctx.Response.WriteAsync($"data: {initJson}\n\n", ct);
         await ctx.Response.Body.FlushAsync(ct);
 

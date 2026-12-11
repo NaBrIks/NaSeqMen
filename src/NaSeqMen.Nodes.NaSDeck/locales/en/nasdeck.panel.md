@@ -48,6 +48,8 @@ The NaSeqMen source includes `examples/nasdeck-studio.workspace.json` for one ch
 | **Confirmed color scheme** (`theme`) | String | The scheme confirmed by the controller after a read or change. |
 | **Error** (`error`) | String | A connection or operation error. |
 
+Notification rows carry `model` (up to 48 UTF-8 bytes) and `reasoningEffort` (up to 16 UTF-8 bytes). The source sends an empty string for an unavailable value. LCD7 displays available values on the right and keeps the original English effort label. The node and controller use exchange revision 2.
+
 Reading and changing the profile or scheme are available with any active profile. On reconnect the node reads the controller's current settings. It does not replay button taps or one-time commands.
 
 ## Troubleshooting

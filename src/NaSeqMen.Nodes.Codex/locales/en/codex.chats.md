@@ -22,7 +22,7 @@ Use a **Desktop Chat Inbox** to combine Codex and Antigravity lists and route th
 - **Working** indicates a turn in progress.
 - **Read** indicates a viewed result. Its row remains available to reopen. A later completion in the same chat can become unread again.
 
-Tapping a row opens the chat. Answer questions and handle permission prompts in Codex. Detected pending questions keep their Needs attention state until answered.
+Tapping a row opens the chat. Answer questions and handle permission prompts in Codex. A detected question stays marked until Codex accepts a reply or the current turn ends.
 
 ## Ports
 
@@ -31,6 +31,8 @@ Tapping a row opens the chat. Answer questions and handle permission prompts in 
 | Input | **Read list** (`read`) | An event requesting the current list. |
 | Input | **Open chat** (`open`) | An ID from that list. |
 | Output | **Notifications** (`notifications`) | An array of rows with ID, title, state and source. |
+
+Each row also carries the Codex Desktop model (`model`) and reasoning effort (`reasoningEffort`) for that chat. The effort retains its English label, such as `xhigh`. An empty value means that field is unavailable.
 
 The adapter keeps read receipts beside an explicitly configured workspace file or in NaSeqMen's local data directory for the default workspace. Set `NASEQMEN_CODEX_RECEIPTS` to an absolute path to share the receipt file. It stores IDs and read state without chat titles or messages.
 

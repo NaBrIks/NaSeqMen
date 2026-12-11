@@ -61,6 +61,8 @@ internal static partial class AntigravityDesktopSource
         }
     }
 
+    internal static DateTimeOffset? ReadViewed(Guid id) => ParseViewed(ReadAnnotations(id));
+
     private static DateTimeOffset? ParseViewed(string annotations)
     {
         var match = ViewedRegex().Match(annotations);

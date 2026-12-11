@@ -76,7 +76,10 @@ internal sealed class TrayHost : IDisposable
             ContextMenuStrip = menu,
             Visible = true,
         };
-        _notifyIcon.DoubleClick += (_, _) => OpenEditor();
+        _notifyIcon.MouseClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left) OpenEditor();
+        };
 
         _syncContext = new WindowsFormsSynchronizationContext();
         SynchronizationContext.SetSynchronizationContext(_syncContext);

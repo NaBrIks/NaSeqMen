@@ -5,17 +5,20 @@ let activeFlowId = null;
 let dirty = false;
 let canvas = null;
 let debugPanel = null;
+let portValues = null;
 let flashEnabled = localStorage.getItem("naseqmen.flash") !== "0";
 let densityMode = localStorage.getItem("naseqmen.density") || "full";
 let engineConnected = false;
 let enginePaused = false;
+let runningNodeIds = new Set();
 const widgetStates = new Map();
 const nodeStatuses = new Map();
 
 async function init() {
   applyI18n();
 
-  debugPanel = new DebugPanel();
+  debugPanel = new DebugPanel((flowId) => workspace?.flows.find((flow) => flow.id === flowId)?.name);
+  portValues = new PortValues();
   canvas = new NodeCanvas({
     onDirty: markDirty,
     onSelectionChange: handleSelectionChange,
@@ -25,6 +28,7 @@ async function init() {
     onCanvasContextMenu: showCanvasContextMenu,
     onNodeContextMenu: showNodeContextMenu,
     onOpenNodeHelp: (typeId) => HelpPanel.showNode(typeId, true),
+    onPort: (element, nodeId, port, direction) => portValues.bind(element, nodeId, port, direction),
     onAfterRender: applyCachedStates,
   });
 
@@ -56,6 +60,7 @@ async function init() {
 
   const liveState = await Api.getState();
   enginePaused = Boolean(liveState.paused);
+  runningNodeIds = new Set(liveState.runningNodeIds || []);
   if (liveState.widgets) {
     for (const [nid, st] of Object.entries(liveState.widgets)) {
       widgetStates.set(nid, st);
@@ -71,6 +76,7 @@ async function init() {
   Api.subscribeEvents(handleEngineEvent, (connected) => {
     engineConnected = connected;
     updateStatusBadge();
+    updateNodeRunState();
   });
 
   setTimeout(() => canvas.fitView(), 60);
@@ -96,6 +102,7 @@ function getActiveFlow() {
 
 function selectFlow(flowId) {
   activeFlowId = flowId;
+  debugPanel.setFlow(flowId);
   renderFlowTabs();
   canvas.setFlow(getActiveFlow());
   applyCachedStates();
@@ -103,12 +110,22 @@ function selectFlow(flowId) {
 }
 
 function applyCachedStates() {
+  updateNodeRunState();
   for (const [nid, st] of widgetStates) {
     NodeWidgets.applyState(nid, st);
   }
   for (const [nid, st] of nodeStatuses) {
     canvas.updateNodeStatus(nid, st);
   }
+}
+
+function updateNodeRunState() {
+  canvas.nodesLayer.querySelectorAll(".runtime-node").forEach((card) => {
+    const running = engineConnected && !enginePaused && !card.classList.contains("disabled") &&
+      runningNodeIds.has(card.dataset.nodeId);
+    card.classList.toggle("runtime-running", running);
+    card.querySelector(".node-runtime-state").dataset.tooltip = t(running ? "status.nodeRunning" : "status.nodeStopped");
+  });
 }
 
 function setDirty(isDirty) {
@@ -246,6 +263,7 @@ function spawnNode(typeId, x, y) {
 }
 
 function handleSelectionChange(node) {
+  portValues.select(node?.id ?? null);
   const desc = node ? catalog.find((d) => d.typeId === node.typeId) : null;
   if (!node) {
     renderFlowInspector(getActiveFlow(), {
@@ -259,6 +277,8 @@ function handleSelectionChange(node) {
     HelpPanel.showNode(node.typeId, false);
   }
   renderInspector(node, desc, {
+    onPort: (element, nodeId, port, direction) => portValues.bind(element, nodeId, port, direction),
+    refreshPort: (element) => portValues.render(element),
     onChanged: () => {
       markDirty();
       canvas.render();
@@ -288,6 +308,7 @@ async function handleInteractNode(nodeId, action, data = null) {
 async function syncStateFromServer() {
   const liveState = await Api.getState();
   enginePaused = Boolean(liveState.paused);
+  runningNodeIds = new Set(liveState.runningNodeIds || []);
   widgetStates.clear();
   nodeStatuses.clear();
   if (liveState.widgets) {
@@ -315,7 +336,7 @@ function handleEngineEvent(evt) {
   if (evt.kind === "debug.entry") {
     debugPanel.addEntry(evt.data);
   } else if (evt.kind === "debug.cleared") {
-    debugPanel.clear();
+    debugPanel.clear(evt.data?.flowId);
   } else if (evt.kind === "node.activity") {
     if (flashEnabled && evt.data?.nodeId) {
       canvas.pulseNode(evt.data.nodeId);
@@ -331,9 +352,12 @@ function handleEngineEvent(evt) {
     widgetStates.set(evt.data.nodeId, evt.data.state);
     NodeWidgets.applyState(evt.data.nodeId, evt.data.state);
   } else if (evt.kind === "engine.state" || evt.kind === "engine.deployed") {
+    if (evt.kind === "engine.deployed") portValues.reset();
     if (typeof evt.data?.paused === "boolean") {
       enginePaused = evt.data.paused;
+      if (Array.isArray(evt.data.runningNodeIds)) runningNodeIds = new Set(evt.data.runningNodeIds);
       updateStatusBadge();
+      updateNodeRunState();
     }
   }
 }
@@ -445,6 +469,7 @@ function activateRightTab(tabName) {
   document.querySelectorAll(".right-panel").forEach((p) => {
     p.classList.toggle("active", p.id === `panel-${tabName}`);
   });
+  if (tabName === "debug") debugPanel.render();
 }
 
 function bindRightTabs() {

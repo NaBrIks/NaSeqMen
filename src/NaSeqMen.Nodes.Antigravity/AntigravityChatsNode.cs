@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 using System.Text.Json;
+using System.Collections.Concurrent;
 using System.IO;
 using NaSeqMen.Core.Messages;
 using NaSeqMen.Core.Nodes;
@@ -9,6 +10,7 @@ namespace NaSeqMen.Nodes.Antigravity;
 
 internal sealed class AntigravityChatsNode : NodeBase
 {
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _openedFromGraph = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _serial = new(1);
     private CancellationTokenSource? _lifetime;
     private Task? _poll;
@@ -76,6 +78,17 @@ internal sealed class AntigravityChatsNode : NodeBase
             .ConfigureAwait(false) ?? throw new InvalidOperationException("antigravity.notification_unavailable");
         await Task.Run(() => AntigravityWindow.Open(target.ConversationId, cancellationToken), cancellationToken)
             .ConfigureAwait(false);
+
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var viewed = AntigravityDesktopSource.ReadViewed(target.ConversationId);
+            if (viewed.HasValue && viewed != target.Viewed)
+            {
+                _openedFromGraph[target.Id] = viewed.Value;
+                break;
+            }
+            await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+        }
         await RefreshAsync(message, cancellationToken).ConfigureAwait(false);
     }
 
@@ -108,7 +121,7 @@ internal sealed class AntigravityChatsNode : NodeBase
         await _serial.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var rows = await Task.Run(() => Project(AntigravityDesktopSource.Read(cancellationToken)), cancellationToken)
+            var rows = await Task.Run(() => Project(AntigravityDesktopSource.Read(cancellationToken), _openedFromGraph), cancellationToken)
                 .ConfigureAwait(false);
             ReportStatus("antigravity.source_connected");
             if (request is not null || (_last is not null && !_last.SequenceEqual(rows)))
@@ -131,9 +144,11 @@ internal sealed class AntigravityChatsNode : NodeBase
         await delivery.ConfigureAwait(false);
     }
 
-    internal static ChatRow[] Project(IEnumerable<AntigravityConversation> rows) =>
+    internal static ChatRow[] Project(IEnumerable<AntigravityConversation> rows,
+        IReadOnlyDictionary<string, DateTimeOffset>? openedFromGraph = null) =>
         ChatDisplayOrder.Sort(rows.Select(row => new ChatRow(row.Id, AntigravityDesktopSource.DisplayTitle(row.Title),
-            row.State, "antigravity", row.Viewed)), row => row.State, row => row.OpenedAt);
+            row.State, "antigravity", openedFromGraph?.TryGetValue(row.Id, out var opened) == true ? opened : null)),
+            row => row.State, row => row.OpenedAt);
 
     internal static bool IsSourceError(Exception error) =>
         error is IOException or UnauthorizedAccessException or DllNotFoundException or EntryPointNotFoundException;

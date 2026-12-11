@@ -10,6 +10,7 @@
 
   <!-- Built-in core & base node modules -->
   <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
     <ProjectReference Include="..\NaSeqMen.Core\NaSeqMen.Core.csproj" />
     <ProjectReference Include="..\NaSeqMen.Engine\NaSeqMen.Engine.csproj" />
     <ProjectReference Include="..\NaSeqMen.Nodes.Basic\NaSeqMen.Nodes.Basic.csproj" />

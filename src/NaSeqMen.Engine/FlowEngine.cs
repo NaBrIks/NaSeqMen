@@ -18,7 +18,9 @@ public sealed class FlowEngine : IAsyncDisposable
     private readonly IDeviceChangeMonitor _deviceMonitor;
     private readonly SemaphoreSlim _deployLock = new(1, 1);
     private readonly ConcurrentDictionary<Guid, Channel<EngineStreamEvent>> _subscribers = new();
-    private readonly ConcurrentQueue<DebugEntry> _debugHistory = new();
+    private readonly Lock _debugLock = new();
+    private readonly PortObservations _portObservations = new();
+    private readonly Queue<DebugEntry> _debugHistory = new();
     private readonly ConcurrentDictionary<string, object> _widgetStates = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string?> _nodeStatuses = new(StringComparer.Ordinal);
 
@@ -39,9 +41,17 @@ public sealed class FlowEngine : IAsyncDisposable
 
     public WorkspaceDocument CurrentWorkspace => _workspace;
     public bool IsPaused => _isPaused;
+    public string[] GetRunningNodeIds() => _runningNodes.Keys.ToArray();
     public event Action<bool>? PausedChanged;
 
-    public IReadOnlyList<DebugEntry> GetDebugHistory() => _debugHistory.ToArray();
+    public PortObservationSubscription ObservePorts(string nodeId, string? portId = null, bool? isInput = null)
+        => _portObservations.Subscribe(nodeId, portId, isInput);
+
+    public IReadOnlyList<DebugEntry> GetDebugHistory()
+    {
+        lock (_debugLock)
+            return _debugHistory.ToArray();
+    }
 
     public IReadOnlyDictionary<string, object> GetWidgetStates()
         => new Dictionary<string, object>(_widgetStates, StringComparer.Ordinal);
@@ -49,10 +59,31 @@ public sealed class FlowEngine : IAsyncDisposable
     public IReadOnlyDictionary<string, string?> GetNodeStatuses()
         => new Dictionary<string, string?>(_nodeStatuses, StringComparer.Ordinal);
 
-    public void ClearDebugHistory()
+    public void ClearDebugHistory(string? flowId = null)
     {
-        while (_debugHistory.TryDequeue(out _)) { }
-        Broadcast(new EngineStreamEvent { Kind = "debug.cleared" });
+        lock (_debugLock)
+        {
+            if (flowId is null)
+            {
+                _debugHistory.Clear();
+            }
+            else
+            {
+                var count = _debugHistory.Count;
+                for (var i = 0; i < count; i++)
+                {
+                    var entry = _debugHistory.Dequeue();
+                    if (entry.FlowId != flowId)
+                        _debugHistory.Enqueue(entry);
+                }
+            }
+
+            Broadcast(new EngineStreamEvent
+            {
+                Kind = "debug.cleared",
+                Data = flowId is null ? null : new { flowId },
+            });
+        }
     }
 
     public (Guid Id, ChannelReader<EngineStreamEvent> Reader) Subscribe()
@@ -153,6 +184,7 @@ public sealed class FlowEngine : IAsyncDisposable
                     nodeCount = _runningNodes.Count,
                     edgeCount = _routingTable.Values.Sum(l => l.Count),
                     paused = _isPaused,
+                    runningNodeIds = GetRunningNodeIds(),
                     timestamp = DateTimeOffset.UtcNow,
                 },
             });
@@ -222,6 +254,8 @@ public sealed class FlowEngine : IAsyncDisposable
         if (message.HopCount >= MaxHopCount)
             return;
 
+        _portObservations.Publish(fromNodeId, fromPortId, isInput: false, message);
+
         Broadcast(new EngineStreamEvent
         {
             Kind = "node.activity",
@@ -246,6 +280,7 @@ public sealed class FlowEngine : IAsyncDisposable
             delivered.SourceNodeId = fromNodeId;
             delivered.SourcePortId = fromPortId;
             delivered.HopCount = message.HopCount + 1;
+            _portObservations.Publish(target.Instance.Id, binding.Edge.ToPortId, isInput: true, delivered);
 
             Broadcast(new EngineStreamEvent
             {
@@ -260,7 +295,7 @@ public sealed class FlowEngine : IAsyncDisposable
                 },
             });
 
-            tasks.Add(InvokeTargetSafeAsync(target.Node, binding.Edge.ToPortId, delivered, ct));
+            tasks.Add(InvokeTargetSafeAsync(target, binding.Edge.ToPortId, delivered, ct));
         }
 
         if (tasks.Count > 0)
@@ -269,11 +304,11 @@ public sealed class FlowEngine : IAsyncDisposable
         }
     }
 
-    private async Task InvokeTargetSafeAsync(INode target, string inputPortId, FlowMessage message, CancellationToken ct)
+    private async Task InvokeTargetSafeAsync(RunningNode target, string inputPortId, FlowMessage message, CancellationToken ct)
     {
         try
         {
-            await target.OnInputAsync(inputPortId, message, ct);
+            await target.Node.OnInputAsync(inputPortId, message, ct);
         }
         catch (OperationCanceledException)
         {
@@ -283,9 +318,9 @@ public sealed class FlowEngine : IAsyncDisposable
         {
             PublishDebug(new DebugEntry
             {
-                FlowId = string.Empty,
+                FlowId = target.FlowId,
                 NodeId = message.SourceNodeId ?? string.Empty,
-                NodeTitle = target.Descriptor.DisplayName,
+                NodeTitle = target.Node.Descriptor.DisplayName,
                 Label = "ERROR",
                 Topic = "engine.error",
                 Payload = ex.Message,
@@ -296,13 +331,14 @@ public sealed class FlowEngine : IAsyncDisposable
 
     private void PublishDebug(DebugEntry entry)
     {
-        _debugHistory.Enqueue(entry);
-        while (_debugHistory.Count > MaxDebugHistory)
+        lock (_debugLock)
         {
-            _debugHistory.TryDequeue(out _);
-        }
+            _debugHistory.Enqueue(entry);
+            if (_debugHistory.Count > MaxDebugHistory)
+                _debugHistory.Dequeue();
 
-        Broadcast(new EngineStreamEvent { Kind = "debug.entry", Data = entry });
+            Broadcast(new EngineStreamEvent { Kind = "debug.entry", Data = entry });
+        }
     }
 
     private void ReportNodeStatus(string nodeId, string? statusText)

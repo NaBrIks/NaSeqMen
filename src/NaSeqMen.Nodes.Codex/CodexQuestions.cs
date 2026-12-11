@@ -12,7 +12,7 @@ internal static class CodexQuestions
         SELECT item_type, item_id, item_json FROM history.thread_items
         WHERE thread_id = ?1 AND turn_id = ?2 AND (
             (item_type = 'agentMessage' AND substr(item_id, 1, 5) = 'call_') OR
-            (item_type = 'userMessage' AND instr(item_json, 'send_user_message_question_reply') > 0))
+            (item_type IN ('userMessage', 'steeringUserMessage') AND instr(item_json, 'send_user_message_question_reply') > 0))
         ORDER BY rollout_ordinal
         """;
 
@@ -38,7 +38,7 @@ internal static class CodexQuestions
                         outstanding.Add((callId, index));
                 }
             }
-            else if (outstanding.Count != 0 && item.TryGetProperty("content", out var content) &&
+            else if (outstanding.Count != 0 && TryGetReplyContent(items.Text(0), item, out var content) &&
                      content.ValueKind == JsonValueKind.Array)
             {
                 foreach (var part in content.EnumerateArray())
@@ -49,6 +49,18 @@ internal static class CodexQuestions
         return outstanding.Count > 0;
     }
 
+    private static bool TryGetReplyContent(string itemType, JsonElement item, out JsonElement content)
+    {
+        if (itemType == "userMessage")
+            return item.TryGetProperty("content", out content);
+
+        content = default;
+        var accepted = item.TryGetProperty("status", out var status) && status.ValueKind == JsonValueKind.String &&
+            status.ValueEquals("accepted");
+        var acknowledged = item.TryGetProperty("steerAcknowledged", out var ack) && ack.ValueKind == JsonValueKind.True;
+        return (accepted || acknowledged) && item.TryGetProperty("input", out content);
+    }
+
     private static void ApplyReply(string text, HashSet<(string CallId, int Index)> outstanding)
     {
         var message = text.AsMemory().Trim();
@@ -57,21 +69,31 @@ internal static class CodexQuestions
         try
         {
             using var answers = JsonDocument.Parse(message[ReplyStart.Length..^ReplyEnd.Length]);
-            if (answers.RootElement.ValueKind != JsonValueKind.Array) return;
-            foreach (var answer in answers.RootElement.EnumerateArray())
+            var root = answers.RootElement;
+            if (root.ValueKind == JsonValueKind.Object)
             {
-                if (answer.ValueKind != JsonValueKind.Object || !answer.TryGetProperty("questionItemId", out var key) ||
-                    key.ValueKind != JsonValueKind.String || !answer.TryGetProperty("answer", out var response) ||
-                    response.ValueKind != JsonValueKind.String) continue;
-                using var id = JsonDocument.Parse(key.GetString()!);
-                var parts = id.RootElement;
-                if (parts.ValueKind == JsonValueKind.Array && parts.GetArrayLength() == 3 &&
-                    parts[0].ValueKind == JsonValueKind.String && parts[0].ValueEquals(Tool) &&
-                    parts[1].ValueKind == JsonValueKind.String && parts[2].ValueKind == JsonValueKind.Number &&
-                    parts[2].TryGetInt32(out var index))
-                    outstanding.Remove((parts[1].GetString()!, index));
+                Resolve(root, outstanding);
+                return;
             }
+            if (root.ValueKind == JsonValueKind.Array)
+                foreach (var answer in root.EnumerateArray())
+                    Resolve(answer, outstanding);
         }
         catch (JsonException) { } // A user message can contain the delimiter as ordinary text.
+    }
+
+    private static void Resolve(JsonElement answer, HashSet<(string CallId, int Index)> outstanding)
+    {
+        if (answer.ValueKind != JsonValueKind.Object || !answer.TryGetProperty("questionItemId", out var key) ||
+            key.ValueKind != JsonValueKind.String || !answer.TryGetProperty("answer", out var response) ||
+            response.ValueKind != JsonValueKind.String) return;
+
+        using var id = JsonDocument.Parse(key.GetString()!);
+        var parts = id.RootElement;
+        if (parts.ValueKind == JsonValueKind.Array && parts.GetArrayLength() == 3 &&
+            parts[0].ValueKind == JsonValueKind.String && parts[0].ValueEquals(Tool) &&
+            parts[1].ValueKind == JsonValueKind.String && parts[2].ValueKind == JsonValueKind.Number &&
+            parts[2].TryGetInt32(out var index))
+            outstanding.Remove((parts[1].GetString()!, index));
     }
 }

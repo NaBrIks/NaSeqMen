@@ -129,7 +129,8 @@ internal sealed class CodexChatsNode(CodexInbox inbox) : NodeBase
             {
                 var payload = JsonSerializer.SerializeToElement(rows.Select(row => new
                 {
-                    id = row.Id, title = row.Title, state = row.State, source = "codex", openedAt = row.OpenedAt
+                    id = row.Id, title = row.Title, state = row.State, source = "codex", openedAt = row.OpenedAt,
+                    model = row.Model, reasoningEffort = row.ReasoningEffort
                 }));
                 var outgoing = (request ?? new FlowMessage()).WithPayload(payload);
                 outgoing.Properties["chatSource"] = "codex";

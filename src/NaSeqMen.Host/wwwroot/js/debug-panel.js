@@ -1,22 +1,41 @@
 class DebugPanel {
-  constructor() {
+  constructor(getFlowName) {
+    this.getFlowName = getFlowName;
     this.listEl = document.getElementById("debug-list");
     this.filterEl = document.getElementById("debug-filter");
+    this.allFlowsEl = document.getElementById("debug-all-flows");
     this.pauseBtn = document.getElementById("btn-debug-pause");
     this.clearBtn = document.getElementById("btn-debug-clear");
 
     this.entries = [];
+    this.items = new Map();
+    this.emptyEl = document.createElement("div");
+    this.emptyEl.className = "debug-empty";
+    this.flowId = null;
+    this.renderFrame = null;
     this.paused = false;
 
     this.filterEl.addEventListener("input", () => this.render());
+    this.allFlowsEl.addEventListener("change", () => this.render());
+    this.listEl.addEventListener("pointerleave", () => this.scheduleRender());
+    this.listEl.addEventListener("focusout", (event) => {
+      if (!this.listEl.contains(event.relatedTarget)) this.scheduleRender();
+    });
     this.pauseBtn.addEventListener("click", () => {
       this.paused = !this.paused;
       this.pauseBtn.classList.toggle("active", this.paused);
+      this.pauseBtn.setAttribute("aria-pressed", String(this.paused));
     });
-    this.clearBtn.addEventListener("click", async () => {
-      await Api.clearDebug();
-      this.clear();
+    this.clearBtn.addEventListener("click", () => {
+      if (this.allFlowsEl.checked || this.flowId !== null) {
+        Api.clearDebug(this.allFlowsEl.checked ? null : this.flowId);
+      }
     });
+  }
+
+  setFlow(flowId) {
+    this.flowId = flowId;
+    this.render();
   }
 
   setHistory(items) {
@@ -27,37 +46,64 @@ class DebugPanel {
   addEntry(entry) {
     if (this.paused) return;
     this.entries.push(entry);
-    if (this.entries.length > 200) this.entries.shift();
-
-    const wasAtBottom = this.listEl.scrollHeight - this.listEl.scrollTop - this.listEl.clientHeight < 28;
-    this.render();
-    if (wasAtBottom) {
-      this.listEl.scrollTop = this.listEl.scrollHeight;
+    const expired = this.entries.length > 200 ? this.entries.shift() : null;
+    if (this.allFlowsEl.checked || entry.flowId === this.flowId || expired?.flowId === this.flowId) {
+      this.scheduleRender();
     }
   }
 
-  clear() {
-    this.entries = [];
-    this.render();
+  scheduleRender() {
+    if (this.renderFrame !== null) return;
+    this.renderFrame = requestAnimationFrame(() => {
+      this.renderFrame = null;
+      // Mouse diagnostics can emit their own entries while the user moves toward a value.
+      if (this.listEl.matches(":hover, :focus-within")) return;
+      const atBottom = this.listEl.scrollHeight - this.listEl.scrollTop - this.listEl.clientHeight < 28;
+      this.render();
+      if (atBottom) this.listEl.scrollTop = this.listEl.scrollHeight;
+    });
+  }
+
+  clear(flowId = null) {
+    this.entries = flowId === null ? [] : this.entries.filter((entry) => entry.flowId !== flowId);
+    if (flowId === null || this.allFlowsEl.checked || this.flowId === flowId) this.render();
   }
 
   render() {
     const q = this.filterEl.value.trim().toLowerCase();
-    const filtered = q
-      ? this.entries.filter((e) => JSON.stringify(e).toLowerCase().includes(q))
-      : this.entries;
-
-    this.listEl.innerHTML = "";
+    const allFlows = this.allFlowsEl.checked;
+    const filtered = this.entries.filter((entry) => (allFlows || entry.flowId === this.flowId) &&
+      (!q || JSON.stringify(entry).toLowerCase().includes(q)));
+    this.listEl.classList.toggle("debug-all-flows", allFlows);
+    const visible = new Set(filtered);
+    for (const [entry, item] of this.items) {
+      if (!visible.has(entry)) {
+        item.remove();
+        this.items.delete(entry);
+      }
+    }
     if (filtered.length === 0) {
-      this.listEl.innerHTML = `<div class="debug-empty">${t("debug.empty")}</div>`;
+      this.emptyEl.textContent = t("debug.empty");
+      if (!this.emptyEl.parentNode) this.listEl.appendChild(this.emptyEl);
       return;
     }
 
-    const frag = document.createDocumentFragment();
+    this.emptyEl.remove();
+    let position = this.listEl.firstChild;
     for (const entry of filtered) {
-      frag.appendChild(this._createItem(entry));
+      let item = this.items.get(entry);
+      if (!item) {
+        item = this._createItem(entry);
+        this.items.set(entry, item);
+      }
+      if (allFlows) {
+        const source = item.querySelector(".debug-item-flow");
+        const name = this.getFlowName(entry.flowId) || entry.flowId || t("debug.engine");
+        if (source.textContent !== name) source.textContent = source.title = name;
+      }
+      if (item !== position) this.listEl.insertBefore(item, position);
+      position = item.nextSibling;
     }
-    this.listEl.appendChild(frag);
   }
 
   _createItem(entry) {
@@ -70,11 +116,15 @@ class DebugPanel {
 
     const head = document.createElement("div");
     head.className = "debug-item-head";
+    const nodeTitle = this._esc(entry.nodeTitle || entry.nodeId);
+    const tag = this._esc(entry.label || "");
+    const topic = this._esc(entry.topic || "");
     head.innerHTML = `
       <span class="debug-item-time">${timeStr}</span>
-      <span class="debug-item-node">${this._esc(entry.nodeTitle || entry.nodeId)}</span>
-      ${entry.label ? `<span class="debug-item-tag">${this._esc(entry.label)}</span>` : ""}
-      ${entry.topic ? `<span class="debug-item-topic">${this._esc(entry.topic)}</span>` : ""}
+      <span class="debug-item-node" title="${nodeTitle}">${nodeTitle}</span>
+      ${tag ? `<span class="debug-item-tag" title="${tag}">${tag}</span>` : ""}
+      <span class="debug-item-flow"></span>
+      ${topic ? `<span class="debug-item-topic" title="${topic}">${topic}</span>` : ""}
     `;
     item.appendChild(head);
 
