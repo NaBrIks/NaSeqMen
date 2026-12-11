@@ -99,7 +99,7 @@ if (Test-Path -LiteralPath $pluginsOut) {
 New-Item -ItemType Directory -Force -Path $pluginsOut | Out-Null
 
 $externalPlugins = @(
-    @{ Name = 'NaSeqMen.Nodes.NaSDeck'; Proj = 'src\NaSeqMen.Nodes.NaSDeck\NaSeqMen.Nodes.NaSDeck.csproj' }
+    @{ Name = 'NaSeqMen.Nodes.NaFlexDeck'; Proj = 'src\NaSeqMen.Nodes.NaFlexDeck\NaSeqMen.Nodes.NaFlexDeck.csproj' }
     @{ Name = 'NaSeqMen.Nodes.Codex';   Proj = 'src\NaSeqMen.Nodes.Codex\NaSeqMen.Nodes.Codex.csproj' }
     @{ Name = 'NaSeqMen.Nodes.Antigravity'; Proj = 'src\NaSeqMen.Nodes.Antigravity\NaSeqMen.Nodes.Antigravity.csproj' }
     @{ Name = 'NaSeqMen.Nodes.Obs';          Proj = 'src\NaSeqMen.Nodes.Obs\NaSeqMen.Nodes.Obs.csproj' }

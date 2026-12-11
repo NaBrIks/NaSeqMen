@@ -1,7 +1,7 @@
 using System.Net.WebSockets;
 using System.Threading.Channels;
 
-namespace NaSeqMen.Nodes.NaSDeck;
+namespace NaSeqMen.Nodes.NaFlexDeck;
 
 internal sealed class PanelConnection : IDisposable
 {
@@ -30,7 +30,7 @@ internal sealed class PanelConnection : IDisposable
         {
             opening.CancelAfter(TimeSpan.FromSeconds(8));
             await _socket.ConnectAsync(endpoint, opening.Token);
-            if (await ReceiveAsync(opening.Token) is not "hello") throw new InvalidDataException("nasdeck.noHello");
+            if (await ReceiveAsync(opening.Token) is not "hello") throw new InvalidDataException("naflexdeck.noHello");
         }
 
         var receiver = ReceiveLoopAsync(lifetime.Token);
@@ -66,14 +66,14 @@ internal sealed class PanelConnection : IDisposable
                     {
                         if ((_expectedDevice.Length > 0 && state.Device != _expectedDevice) ||
                             (State is {} prior && state.Device != prior.Device))
-                            throw new InvalidDataException("nasdeck.deviceMismatch");
+                            throw new InvalidDataException("naflexdeck.deviceMismatch");
                         if (state.Request != 0 && (state.Request != _request || _pending == null))
-                            throw new InvalidDataException("nasdeck.unexpectedResponse");
+                            throw new InvalidDataException("naflexdeck.unexpectedResponse");
                         if (State is {} old && (state.Generation < old.Generation ||
                             (state.Generation == old.Generation && state.Profile != old.Profile)))
-                            throw new InvalidDataException("nasdeck.invalidGeneration");
+                            throw new InvalidDataException("naflexdeck.invalidGeneration");
                         if (State is null && state.Request == 0)
-                            throw new InvalidDataException("nasdeck.unexpectedResponse");
+                            throw new InvalidDataException("naflexdeck.unexpectedResponse");
                         if (state.Ok || State != null)
                         {
                             var profileChanged = State?.Generation != state.Generation || State?.Profile != state.Profile;
@@ -89,14 +89,14 @@ internal sealed class PanelConnection : IDisposable
                             _pending = null;
                         }
                     }
-                    if (update != null && !_events.Writer.TryWrite(update)) throw new InvalidDataException("nasdeck.overflow");
+                    if (update != null && !_events.Writer.TryWrite(update)) throw new InvalidDataException("naflexdeck.overflow");
                 }
                 else if (next is PanelEvent ev)
                 {
                     if (IsCurrent(ev.Profile, ev.Generation) && !_events.Writer.TryWrite(ev))
-                        throw new InvalidDataException("nasdeck.overflow");
+                        throw new InvalidDataException("naflexdeck.overflow");
                 }
-                else throw new InvalidDataException("nasdeck.invalidWire");
+                else throw new InvalidDataException("naflexdeck.invalidWire");
             }
         }
         catch (Exception error)
@@ -112,7 +112,7 @@ internal sealed class PanelConnection : IDisposable
         lock (_gate)
         {
             State = null;
-            _pending?.TrySetException(error ?? new IOException("nasdeck.disconnected"));
+            _pending?.TrySetException(error ?? new IOException("naflexdeck.disconnected"));
             _pending = null;
         }
     }
@@ -170,11 +170,11 @@ internal sealed class PanelConnection : IDisposable
         int id;
         lock (_gate)
         {
-            if (_socket.State != WebSocketState.Open) throw new IOException("nasdeck.disconnected");
+            if (_socket.State != WebSocketState.Open) throw new IOException("naflexdeck.disconnected");
             // Recheck every chunk so a partial snapshot cannot cross a profile activation.
             if (op is (PanelProtocol.Select or PanelProtocol.Write) &&
                 (observed is null || State?.Generation != observed.Generation || State.Profile != observed.Profile))
-                throw new InvalidOperationException("nasdeck.staleProfile");
+                throw new InvalidOperationException("naflexdeck.staleProfile");
             id = _request == int.MaxValue ? 1 : _request + 1;
             _request = id;
             _pendingOp = op;
@@ -188,7 +188,7 @@ internal sealed class PanelConnection : IDisposable
             var result = await pending.Task.WaitAsync(deadline.Token);
             if (!result.Ok) throw new InvalidOperationException(result.Error);
             if (op == PanelProtocol.SetTheme && result.Theme != target)
-                throw new InvalidDataException("nasdeck.themeMismatch");
+                throw new InvalidDataException("naflexdeck.themeMismatch");
             return result;
         }
         catch (OperationCanceledException)
@@ -210,10 +210,10 @@ internal sealed class PanelConnection : IDisposable
         for (;;)
         {
             var frame = await _socket.ReceiveAsync(bytes.AsMemory(offset), ct);
-            if (frame.MessageType != WebSocketMessageType.Binary) throw new IOException("nasdeck.disconnected");
+            if (frame.MessageType != WebSocketMessageType.Binary) throw new IOException("naflexdeck.disconnected");
             offset += frame.Count;
             if (frame.EndOfMessage) return PanelProtocol.Decode(bytes.AsMemory(0, offset));
-            if (offset == bytes.Length) throw new InvalidDataException("nasdeck.overflow");
+            if (offset == bytes.Length) throw new InvalidDataException("naflexdeck.overflow");
         }
     }
 

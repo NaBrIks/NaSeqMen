@@ -2,7 +2,7 @@ using System.Formats.Cbor;
 using System.Text;
 using System.Text.Json;
 
-namespace NaSeqMen.Nodes.NaSDeck;
+namespace NaSeqMen.Nodes.NaFlexDeck;
 
 internal record PanelState(int Request, bool Ok, string Error, string Device, string Profile, int Revision,
     int Generation, string[] Profiles, string[] Channels, string Theme);
@@ -34,7 +34,7 @@ internal static class PanelProtocol
         w.WriteTextString("request"); w.WriteInt32(request);
         if (op == SetTheme)
         {
-            if (!IsTheme(target)) throw new InvalidDataException("nasdeck.unknownTheme");
+            if (!IsTheme(target)) throw new InvalidDataException("naflexdeck.unknownTheme");
             w.WriteTextString("theme"); w.WriteTextString(target!);
         }
         if (op is Select or Write)
@@ -72,7 +72,7 @@ internal static class PanelProtocol
     {
         var data = payload is JsonElement json ? json : JsonSerializer.SerializeToElement(payload);
         if (data.ValueKind != JsonValueKind.Array)
-            throw new InvalidDataException("nasdeck.invalidCollection");
+            throw new InvalidDataException("naflexdeck.invalidCollection");
         var rows = new List<Notification>(data.GetArrayLength());
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in data.EnumerateArray())
@@ -83,14 +83,14 @@ internal static class PanelProtocol
                     value.ValueKind != JsonValueKind.String || value.GetString() is not { } text ||
                     (!allowEmpty && text.Length == 0) || Encoding.UTF8.GetByteCount(text) > maxBytes ||
                     text.Any(char.IsControl))
-                    throw new InvalidDataException("nasdeck.invalidCollection");
+                    throw new InvalidDataException("naflexdeck.invalidCollection");
                 return text;
             }
             var row = new Notification(Field(item, "id"), Field(item, "title"), Field(item, "state"), Field(item, "source"),
                 Field(item, "model", 48, allowEmpty: true), Field(item, "reasoningEffort", 16, allowEmpty: true));
             if (!ids.Add(row.Id) || row.State is not ("working" or "ready" or "attention" or "read") ||
                 row.Source is not ("codex" or "antigravity" or "claude"))
-                throw new InvalidDataException("nasdeck.invalidCollection");
+                throw new InvalidDataException("naflexdeck.invalidCollection");
             rows.Add(row);
         }
         return rows;
@@ -103,7 +103,7 @@ internal static class PanelProtocol
         int op = r.ReadInt32();
         object message = op switch
         {
-            0 when r.ReadTextString() == "NaSDeck" => "hello",
+            0 when r.ReadTextString() == "NaFlexDeck" => "hello",
             15 => State(r),
             16 => Event(r),
             5 => throw new InvalidDataException(r.ReadTextString()),
@@ -145,7 +145,7 @@ internal static class PanelProtocol
             !new[] { "open", "notifications", "trigger" }.All(channels.Contains))
             throw Invalid();
         if (revision != SupportedRevision)
-            throw new InvalidDataException("nasdeck.unsupportedRevision");
+            throw new InvalidDataException("naflexdeck.unsupportedRevision");
         return new PanelState(request, ok.Value, error, device, profile, revision, generation, profiles, channels, theme!);
     }
 
@@ -182,5 +182,5 @@ internal static class PanelProtocol
         return items;
     }
 
-    private static InvalidDataException Invalid() => new("nasdeck.invalidWire");
+    private static InvalidDataException Invalid() => new("naflexdeck.invalidWire");
 }

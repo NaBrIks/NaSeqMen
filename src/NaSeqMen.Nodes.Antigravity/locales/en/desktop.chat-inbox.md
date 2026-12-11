@@ -1,6 +1,6 @@
 # Desktop Chat Inbox
 
-This node combines **Codex Chats** and **Antigravity Chats** into one list for the NaSDeck screen. Tapping a row sends its ID to the adapter that can open that chat.
+This node combines **Codex Chats** and **Antigravity Chats** into one list for the NaFlexDeck screen. Tapping a row sends its ID to the adapter that can open that chat.
 
 ## Connect the graph
 

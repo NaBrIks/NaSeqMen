@@ -1,10 +1,10 @@
 {
   "categories": {
-    "NaSDeck": "NaSDeck"
+    "NaFlexDeck": "NaFlexDeck"
   },
   "nodes": {
-    "nasdeck.panel": {
-      "displayName": "Пульт NaSDeck",
+    "naflexdeck.panel": {
+      "displayName": "Пульт NaFlexDeck",
       "description": "Подключает к графу уведомления, действия, профили и цветовые схемы пульта.",
       "ports": {
         "notifications": {
@@ -55,8 +55,8 @@
     }
   },
   "statuses": {
-    "nasdeck.invalidEndpoint": "Укажите WebSocket-адрес пульта",
-    "nasdeck.tokenRequired": "Токен пульта отсутствует в окружении NaSeqMen",
-    "nasdeck.disconnected": "Нет связи с пультом"
+    "naflexdeck.invalidEndpoint": "Укажите WebSocket-адрес пульта",
+    "naflexdeck.tokenRequired": "Токен пульта отсутствует в окружении NaSeqMen",
+    "naflexdeck.disconnected": "Нет связи с пультом"
   }
 }

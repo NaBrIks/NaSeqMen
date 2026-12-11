@@ -28,7 +28,7 @@ const NODE_TYPE_ICONS = new Map([
   ["interception.probe", "ti ti-target"],
   ["interception.stroke-action", "ti ti-bolt"],
   ["obs.studio", "ti ti-broadcast"],
-  ["nasdeck.panel", "ti ti-device-mobile"],
+  ["naflexdeck.panel", "ti ti-device-mobile"],
   ["codex.chats", "ti ti-messages"],
   ["antigravity.chats", "ti ti-messages"],
   ["desktop.chat-inbox", "ti ti-inbox"],

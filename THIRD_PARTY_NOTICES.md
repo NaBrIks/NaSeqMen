@@ -12,7 +12,7 @@ Below are the licenses and notices for third-party libraries, datasets, and opti
 - **License:** MIT License
 - **Compatibility with NaSeqMen (MIT):** Fully compatible (permissive).
 
-The NaSDeck panel plug-in includes Microsoft's `System.Formats.Cbor` under the MIT License. The package implements the CBOR reader and writer used for the authenticated panel connection. [Microsoft .NET sources](https://github.com/dotnet/dotnet)
+The NaFlexDeck panel plug-in includes Microsoft's `System.Formats.Cbor` under the MIT License. The package implements the CBOR reader and writer used for the authenticated panel connection. [Microsoft .NET sources](https://github.com/dotnet/dotnet)
 
 ---
 

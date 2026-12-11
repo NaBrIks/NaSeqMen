@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "name": "NaSDeck Studio",
+  "name": "NaFlexDeck Studio",
   "flows": [
     {
       "id": "studio",
-      "name": "NaSDeck Studio",
+      "name": "NaFlexDeck Studio",
       "enabled": true,
       "nodes": [
         {
@@ -17,13 +17,13 @@
         },
         {
           "id": "deck",
-          "typeId": "nasdeck.panel",
-          "title": "NaSDeck",
+          "typeId": "naflexdeck.panel",
+          "title": "NaFlexDeck",
           "x": 396,
           "y": 120,
           "parameters": {
             "endpoint": "ws://192.0.2.20:8765/ws",
-            "tokenEnv": "NASDECK_TOKEN",
+            "tokenEnv": "NAFLEXDECK_TOKEN",
             "deviceId": "",
             "profiles": "studio,desk"
           }

@@ -3,12 +3,12 @@ using NaSeqMen.Core.Messages;
 using NaSeqMen.Core.Nodes;
 using NaSeqMen.Core.Telemetry;
 
-namespace NaSeqMen.Nodes.NaSDeck;
+namespace NaSeqMen.Nodes.NaFlexDeck;
 
 public sealed class PanelPlugin : INodePlugin
 {
-    public string PluginId => "naseqmen.nasdeck";
-    public string DisplayName => "NaSDeck";
+    public string PluginId => "naseqmen.naflexdeck";
+    public string DisplayName => "NaFlexDeck";
     public IEnumerable<Func<INode>> GetNodeFactories() => [() => new PanelNode()];
 }
 
@@ -19,7 +19,7 @@ public sealed class PanelNode : NodeBase
 
     public override NodeTypeDescriptor Descriptor { get; } = new()
     {
-        TypeId = "nasdeck.panel", DisplayName = "NaSDeck panel", Category = "NaSDeck",
+        TypeId = "naflexdeck.panel", DisplayName = "NaFlexDeck panel", Category = "NaFlexDeck",
         Description = "Connects the graph to a panel's controls, notifications, profiles and color schemes.",
         Inputs =
         [
@@ -40,7 +40,7 @@ public sealed class PanelNode : NodeBase
         Parameters =
         [
             new() { Key = "endpoint", Label = "Panel WebSocket URL", Placeholder = "ws://192.0.2.20:8765/ws" },
-            new() { Key = "tokenEnv", Label = "Token environment variable", DefaultValue = "NASDECK_TOKEN" },
+            new() { Key = "tokenEnv", Label = "Token environment variable", DefaultValue = "NAFLEXDECK_TOKEN" },
             new() { Key = "deviceId", Label = "Expected device ID" },
             new() { Key = "profiles", Label = "Application profiles", Placeholder = "studio,desk" }
         ]
@@ -57,14 +57,14 @@ public sealed class PanelNode : NodeBase
         if (!Uri.TryCreate(GetString("endpoint"), UriKind.Absolute, out var url) ||
             url.Scheme is not ("ws" or "wss") || url.UserInfo.Length > 0 || url.Fragment.Length > 0)
         {
-            Context.ReportStatus("nasdeck.invalidEndpoint");
+            Context.ReportStatus("naflexdeck.invalidEndpoint");
             return Task.CompletedTask;
         }
-        var tokenName = GetString("tokenEnv", "NASDECK_TOKEN").Trim();
+        var tokenName = GetString("tokenEnv", "NAFLEXDECK_TOKEN").Trim();
         var token = tokenName.Length == 0 ? null : Environment.GetEnvironmentVariable(tokenName);
         if (string.IsNullOrWhiteSpace(token))
         {
-            Context.ReportStatus("nasdeck.tokenRequired");
+            Context.ReportStatus("naflexdeck.tokenRequired");
             return Task.CompletedTask;
         }
         _deviceId = GetString("deviceId").Trim();
@@ -93,7 +93,7 @@ public sealed class PanelNode : NodeBase
             catch (Exception) when (ct.IsCancellationRequested) { break; }
             catch (Exception error)
             {
-                Context.ReportStatus("nasdeck.disconnected");
+                Context.ReportStatus("naflexdeck.disconnected");
                 await EmitAsync("error", new FlowMessage { Payload = error.Message }, ct);
             }
             finally { _connection = null; }
@@ -131,8 +131,8 @@ public sealed class PanelNode : NodeBase
                     FlowId = Context.FlowId,
                     NodeId = Context.NodeId,
                     NodeTitle = Context.Title,
-                    Label = "NaSDeck",
-                    Topic = "nasdeck.theme",
+                    Label = "NaFlexDeck",
+                    Topic = "naflexdeck.theme",
                     Payload = change.Theme
                 });
                 await EmitAsync("theme", ThemeMessage(connection, change), ct);
@@ -156,7 +156,7 @@ public sealed class PanelNode : NodeBase
         var state = connection?.Snapshot();
         try
         {
-            if (connection == null || state == null) throw new InvalidOperationException("nasdeck.disconnected");
+            if (connection == null || state == null) throw new InvalidOperationException("naflexdeck.disconnected");
             switch (inputPortId)
             {
                 case "read":
@@ -166,21 +166,21 @@ public sealed class PanelNode : NodeBase
                     break;
                 case "select":
                     var target = message.PayloadAsString();
-                    if (!state.Profiles.Contains(target)) throw new InvalidDataException("nasdeck.unknownProfile");
+                    if (!state.Profiles.Contains(target)) throw new InvalidDataException("naflexdeck.unknownProfile");
                     await connection.RequestAsync(PanelProtocol.Select, state, target, ct);
                     break;
                 case "setTheme":
                     var theme = message.PayloadAsString();
-                    if (!PanelProtocol.IsTheme(theme)) throw new InvalidDataException("nasdeck.unknownTheme");
+                    if (!PanelProtocol.IsTheme(theme)) throw new InvalidDataException("naflexdeck.unknownTheme");
                     await connection.RequestAsync(PanelProtocol.SetTheme, null, theme, ct);
                     break;
                 case "notifications":
                     if (!_profiles.Contains(state.Profile) || !MatchesOrigin(message, connection, state))
-                        throw new InvalidOperationException("nasdeck.staleProfile");
+                        throw new InvalidOperationException("naflexdeck.staleProfile");
                     var rows = PanelProtocol.Rows(message.Payload);
                     await connection.WriteNotificationsAsync(state, rows, ct);
                     break;
-                default: throw new InvalidDataException("nasdeck.unknownPort");
+                default: throw new InvalidDataException("naflexdeck.unknownPort");
             }
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -207,7 +207,7 @@ public sealed class PanelNode : NodeBase
             "setTheme" when data is { ValueKind: JsonValueKind.String } =>
                 OnInputAsync("setTheme", new FlowMessage { Payload = data.Value.GetString() }, cancellationToken),
             "read" => OnInputAsync("read", new FlowMessage(), cancellationToken),
-            _ => throw new ArgumentException("nasdeck.unknownPort")
+            _ => throw new ArgumentException("naflexdeck.unknownPort")
         };
 
     public override async Task StopAsync(CancellationToken cancellationToken)

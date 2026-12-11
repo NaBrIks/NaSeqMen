@@ -18,7 +18,7 @@ import cbor2
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
-GRAPH = Path(__file__).resolve().parents[1] / "examples" / "nasdeck-studio.workspace.json"
+GRAPH = Path(__file__).resolve().parents[1] / "examples" / "naflexdeck-studio.workspace.json"
 THREADS = ("271be283-ab3a-495b-bd98-f13002a54bc4", "9ec20e51-7a25-41bc-a1a2-597631379888")
 
 
@@ -73,7 +73,7 @@ class Panel:
         staged = []
         staged_total = None
         offsets = []
-        await ws.send(cbor2.dumps([1, 0, "NaSDeck"]))
+        await ws.send(cbor2.dumps([1, 0, "NaFlexDeck"]))
         while True:
             try:
                 frame = await ws.recv()
@@ -179,7 +179,7 @@ async def test(args, temp):
         fixture_databases(temp)
         workspace = temp / "fixture.workspace.json"
         workspace.write_text(json.dumps(doc), encoding="utf-8")
-        env = dict(os.environ, NASEQMEN_WORKSPACE=str(workspace), CODEX_HOME=str(temp), NASDECK_TOKEN=panel.token,
+        env = dict(os.environ, NASEQMEN_WORKSPACE=str(workspace), CODEX_HOME=str(temp), NAFLEXDECK_TOKEN=panel.token,
                    NASEQMEN_PORT=str(port), NASEQMEN_CODEX_RECEIPTS=str(temp / "codex-read.json"))
         with (temp / "host.log").open("wb") as log:
             proc = subprocess.Popen([str(args.host.resolve()), "--no-tray"], cwd=args.host.resolve().parent,
@@ -187,7 +187,7 @@ async def test(args, temp):
             try:
                 await until(lambda: http(port, "state"))
                 await panel.next(12)
-                await until(lambda: any(e["nodeId"] == "panel-error" and e["payload"] == "nasdeck.unsupportedRevision"
+                await until(lambda: any(e["nodeId"] == "panel-error" and e["payload"] == "naflexdeck.unsupportedRevision"
                                         for e in http(port, "debug")))
                 await panel.next(12)
                 rows = (await panel.next(14))["value"]
@@ -217,7 +217,7 @@ async def test(args, temp):
                     await until(lambda: len(theme_events()) == count)
                     assert theme_events()[-1]["payload"] == scheme
                 await interact("setTheme", "unknown")
-                await until(lambda: any(e["nodeId"] == "panel-error" and e["payload"] == "nasdeck.unknownTheme"
+                await until(lambda: any(e["nodeId"] == "panel-error" and e["payload"] == "naflexdeck.unknownTheme"
                                         for e in http(port, "debug")))
                 panel.theme = "cream"
                 await panel.state()
@@ -226,7 +226,7 @@ async def test(args, temp):
                 await panel.next(12)
                 await until(lambda: len(theme_events()) == 8)
                 assert [e["payload"] for e in theme_events()][-2:] == ["cream", "cream"]
-                assert [e["payload"] for e in http(port, "debug") if e["topic"] == "nasdeck.theme"][-2:] == ["cream", "cream"]
+                assert [e["payload"] for e in http(port, "debug") if e["topic"] == "naflexdeck.theme"][-2:] == ["cream", "cream"]
                 assert panel.generation == 1 and panel.profile == "studio"
 
                 with closing(sqlite3.connect(temp / "thread_history_1.sqlite", isolation_level=None)) as db:
@@ -353,5 +353,5 @@ if __name__ == "__main__":
     parser.add_argument("host", type=Path)
     parser.add_argument("--live-obs", action="store_true", help="run a read-only GetVersion via the local OBS")
     options = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="nasdeck-host-") as td:
+    with tempfile.TemporaryDirectory(prefix="naflexdeck-host-") as td:
         asyncio.run(test(options, Path(td)))

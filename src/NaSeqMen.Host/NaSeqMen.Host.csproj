@@ -20,8 +20,8 @@
 
   <!-- Build-order only for external dynamic plugins (NO compile/runtime reference in Host!) -->
   <ItemGroup>
-    <Content Include="../../examples/nasdeck-studio.workspace.json" Link="examples/nasdeck-studio.workspace.json" CopyToPublishDirectory="PreserveNewest" />
-    <ExternalPluginProject Include="..\NaSeqMen.Nodes.NaSDeck\NaSeqMen.Nodes.NaSDeck.csproj" />
+    <Content Include="../../examples/naflexdeck-studio.workspace.json" Link="examples/naflexdeck-studio.workspace.json" CopyToPublishDirectory="PreserveNewest" />
+    <ExternalPluginProject Include="..\NaSeqMen.Nodes.NaFlexDeck\NaSeqMen.Nodes.NaFlexDeck.csproj" />
     <ExternalPluginProject Include="..\NaSeqMen.Nodes.Codex\NaSeqMen.Nodes.Codex.csproj" />
     <ExternalPluginProject Include="..\NaSeqMen.Nodes.Antigravity\NaSeqMen.Nodes.Antigravity.csproj" />
     <ExternalPluginProject Include="..\NaSeqMen.Nodes.Obs\NaSeqMen.Nodes.Obs.csproj" />

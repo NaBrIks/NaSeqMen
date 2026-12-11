@@ -43,10 +43,10 @@ NaSeqMen объединяет удобный визуальный холст в 
 | `NaSeqMen.Nodes.Interception` | Плагин | `Interception Hub`, `Interception Device`, `Hotkey Switch`, `Input Probe`, `Stroke Action`, `Chord Matcher` | Аппаратный перехват по конкретным устройствам, распознавание USB-брендов, буферизация и возврат несовпавших модификаторов, аварийный сброс (`Ctrl+Alt+Pause`) |
 | `NaSeqMen.Nodes.Obs` | Плагин | `OBS Studio` | Нативный клиент OBS WebSocket v5 (SHA-256 авторизация, сцены, громкость/мьют, запись/стрим, живые `InputVolumeMeters`) |
 | `NaSeqMen.Nodes.Windows` | Плагин | `Window Filter`, `Focus Window`, `Window PostText` | Фильтрация по активному окну, активация окна, фоновая отправка текста (`WM_CHAR`) |
-| `NaSeqMen.Nodes.NaSDeck` | Плагин | `Пульт NaSDeck` | Уведомления, нажатия и подтверждённый выбор профиля по WebSocket с Bearer-токеном |
+| `NaSeqMen.Nodes.NaFlexDeck` | Плагин | `Пульт NaFlexDeck` | Уведомления, нажатия и подтверждённый выбор профиля по WebSocket с Bearer-токеном |
 | `NaSeqMen.Nodes.Codex` | Плагин | `Чаты Codex` | Последние чаты и состояния их задач. Открывает выбранный чат по ID уведомления |
 
-Для запуска студийного пульта скопируйте [пример графа](examples/nasdeck-studio.workspace.json), задайте в копии адрес панели `endpoint` и параметры подключения OBS. Перед запуском Host укажите абсолютный путь к копии в `NASEQMEN_WORKSPACE`, а токен панели в `NASDECK_TOKEN`. Кнопки Studio и Desk переключают установленные профили. Кнопка версии OBS на экране Desk отправляет запрос через граф. Основные органы управления OBS на пульте подключаются напрямую.
+Для запуска студийного пульта скопируйте [пример графа](examples/naflexdeck-studio.workspace.json), задайте в копии адрес панели `endpoint` и параметры подключения OBS. Перед запуском Host укажите абсолютный путь к копии в `NASEQMEN_WORKSPACE`, а токен панели в `NAFLEXDECK_TOKEN`. Кнопки Studio и Desk переключают установленные профили. Кнопка версии OBS на экране Desk отправляет запрос через граф. Основные органы управления OBS на пульте подключаются напрямую.
 
 ---
 
@@ -117,7 +117,7 @@ dotnet run --project src\NaSeqMen.Host\NaSeqMen.Host.csproj
 
 Откройте [NaSeqMen.semaps](NaSeqMen.semaps) в SeMaps, чтобы посмотреть компоненты приложения, обработку ввода Interception и переподключение устройств. Блоки схемы ссылаются на соответствующие исходники.
 
-Интеграция с пультом NaSDeck описана в [проектном плане](docs/plans/nasdeck-integration.ru.md).
+Интеграция с пультом NaFlexDeck описана в [проектном плане](docs/plans/naflexdeck-integration.ru.md).
 
 ```text
 src/

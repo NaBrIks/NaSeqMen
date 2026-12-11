@@ -1,6 +1,6 @@
 # Codex Chats
 
-This node exposes desktop Codex chat states to a NaSeqMen graph and opens a selected chat in the Windows app. Connect it to a NaSDeck panel or inspect the list with a **Debug** node.
+This node exposes desktop Codex chat states to a NaSeqMen graph and opens a selected chat in the Windows app. Connect it to a NaFlexDeck panel or inspect the list with a **Debug** node.
 
 ## Requirements
 

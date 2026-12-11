@@ -1,6 +1,6 @@
 # Antigravity Chats
 
-Google Antigravity is a desktop development environment with AI agent chats. This node reads the state of local conversations and opens a selected chat in the app when the graph requests it. A typical use is a NaSDeck Chats screen.
+Google Antigravity is a desktop development environment with AI agent chats. This node reads the state of local conversations and opens a selected chat in the app when the graph requests it. A typical use is a NaFlexDeck Chats screen.
 
 ## Set up and test
 

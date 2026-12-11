@@ -43,10 +43,10 @@ NaSeqMen combines the tactile visual canvas of a Blender node editor with the re
 | `NaSeqMen.Nodes.Interception` | Plugin | `Interception Hub`, `Interception Device`, `Hotkey Switch`, `Input Probe`, `Stroke Action`, `Chord Matcher` | Hardware-level per-device loop-back hooks, friendly USB brand/model names, unified modifier buffering & replay, panic release (`Ctrl+Alt+Pause`) |
 | `NaSeqMen.Nodes.Obs` | Plugin | `OBS Studio` | Native OBS WebSocket v5 client (SHA-256 auth, scenes, volume/mute, recording/streaming, real-time `InputVolumeMeters`) |
 | `NaSeqMen.Nodes.Windows` | Plugin | `Window Filter`, `Focus Window`, `Window PostText` | Foreground window routing, window activation, background `WM_CHAR` posting |
-| `NaSeqMen.Nodes.NaSDeck` | Plugin | `NaSDeck panel` | Notification snapshots, panel actions and confirmed profile changes over authenticated WebSocket |
+| `NaSeqMen.Nodes.NaFlexDeck` | Plugin | `NaFlexDeck panel` | Notification snapshots, panel actions and confirmed profile changes over authenticated WebSocket |
 | `NaSeqMen.Nodes.Codex` | Plugin | `Codex Chats` | Recent desktop chats and their turn states. Opens the selected notification by ID |
 
-To run the studio example, copy the [sample workspace](examples/nasdeck-studio.workspace.json) and set the panel's `endpoint` and OBS connection parameters in the copy. Set `NASEQMEN_WORKSPACE` to its absolute path and supply the panel's bearer token through `NASDECK_TOKEN` before starting Host. The Studio and Desk buttons select installed profiles. The OBS version button on Desk routes a read through the graph. The panel's own OBS controls connect directly.
+To run the studio example, copy the [sample workspace](examples/naflexdeck-studio.workspace.json) and set the panel's `endpoint` and OBS connection parameters in the copy. Set `NASEQMEN_WORKSPACE` to its absolute path and supply the panel's bearer token through `NAFLEXDECK_TOKEN` before starting Host. The Studio and Desk buttons select installed profiles. The OBS version button on Desk routes a read through the graph. The panel's own OBS controls connect directly.
 
 ---
 
@@ -117,7 +117,7 @@ All basic input, virtual controls, OBS Studio, Windows filters, and C# scripts w
 
 Open [NaSeqMen.semaps](NaSeqMen.semaps) in SeMaps to explore the application components and how Interception handles input and reconnects devices. The diagrams link to the corresponding source files.
 
-See the [NaSDeck integration plan (Russian)](docs/plans/nasdeck-integration.ru.md) for the proposed panel protocol and graph integration.
+See the [NaFlexDeck integration plan (Russian)](docs/plans/naflexdeck-integration.ru.md) for the proposed panel protocol and graph integration.
 
 ```text
 src/

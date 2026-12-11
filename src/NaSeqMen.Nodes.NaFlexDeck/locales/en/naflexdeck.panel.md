@@ -1,18 +1,18 @@
-# NaSDeck panel
+# NaFlexDeck panel
 
-NaSDeck is a standalone ESP32-S3 touchscreen controller. It can display chats, send button presses to a NaSeqMen graph, and control OBS Studio directly. The **NaSDeck panel** node connects the physical controller to NaSeqMen on your computer. For example, the graph sends a list of chats to the screen, and tapping a row opens that chat in the appropriate desktop app.
+NaFlexDeck is a standalone ESP32-S3 touchscreen controller. It can display chats, send button presses to a NaSeqMen graph, and control OBS Studio directly. The **NaFlexDeck panel** node connects the physical controller to NaSeqMen on your computer. For example, the graph sends a list of chats to the screen, and tapping a row opens that chat in the appropriate desktop app.
 
 ## Where to get the controller
 
-The current build targets the **Waveshare ESP32-S3-Touch-LCD-7** board with an 800 × 480 screen. Obtain the board separately and use its full model name when searching. The NaSDeck project contains the firmware source, component list, build commands, and setup instructions. [NaSDeck repository and setup guide](https://github.com/NaBrIks/NaSDeck#readme)
+The current build targets the **Waveshare ESP32-S3-Touch-LCD-7** board with an 800 × 480 screen. Obtain the board separately and use its full model name when searching. The NaFlexDeck project contains the firmware source, component list, build commands, and setup instructions. [NaFlexDeck repository and setup guide](https://github.com/NaBrIks/NaFlexDeck#readme)
 
-If your controller already has NaSDeck firmware, start by connecting it to the network. For a new board, follow the build and flashing instructions for your model.
+If your controller already has NaFlexDeck firmware, start by connecting it to the network. For a new board, follow the build and flashing instructions for your model.
 
 ## First connection
 
 1. Connect the controller to Wi-Fi and find its current IP address in the top status line. Your computer needs network access to that address.
-2. Add the **NaSDeck panel** node. In **Panel WebSocket URL**, enter `ws://192.0.2.20:8765/ws` and replace `192.0.2.20` with the controller's actual IP. WebSocket is the persistent connection used to exchange messages and events. NaSeqMen connects to port `8765` on the controller. The NaSeqMen editor and OBS server have their own addresses.
-3. Set `NASDECK_TOKEN` in the NaSeqMen Host process environment to the token configured on the controller. Enter the variable name in **Token environment variable**. Restart Host after changing its environment. Use a trusted local network with `ws://`.
+2. Add the **NaFlexDeck panel** node. In **Panel WebSocket URL**, enter `ws://192.0.2.20:8765/ws` and replace `192.0.2.20` with the controller's actual IP. WebSocket is the persistent connection used to exchange messages and events. NaSeqMen connects to port `8765` on the controller. The NaSeqMen editor and OBS server have their own addresses.
+3. Set `NAFLEXDECK_TOKEN` in the NaSeqMen Host process environment to the token configured on the controller. Enter the variable name in **Token environment variable**. Restart Host after changing its environment. Use a trusted local network with `ws://`.
 4. Set **Application profiles** to the comma-separated profile IDs allowed to exchange notifications and actions, typically `studio,desk` for the built-in Studio and Desk profiles. Enter the controller's actual **Expected device ID** if you want to pin the connection to that controller. Otherwise, leave it empty.
 5. Click **Deploy** and open the Chats tab on the controller. **Confirmed profile** reports the profile ID returned by the controller. Connect **Error** to a **Debug** node for diagnostics.
 
@@ -28,7 +28,7 @@ For a single app, add **Codex Chats** or **Antigravity Chats** and connect these
 
 The panel requests a list on connection and when an allowed profile becomes active. The source also publishes updates when its list changes. Tapping a row sends its ID, so identical chat titles can still be opened individually. For two apps, add a **Desktop Chat Inbox**. Connect both sources to **Source snapshot** and send its **Notifications** to the panel. Route panel open events through the inbox and connect its **Open chat** output to both sources.
 
-The NaSeqMen source includes `examples/nasdeck-studio.workspace.json` for one chat source and OBS control. Use a copy and enter your actual panel and OBS settings.
+The NaSeqMen source includes `examples/naflexdeck-studio.workspace.json` for one chat source and OBS control. Use a copy and enter your actual panel and OBS settings.
 
 ## Ports
 

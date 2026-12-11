@@ -67,7 +67,7 @@ internal static class NodeLocalizationTests
 
         var enCatalog = svc.GetLocalizedCatalog("en");
         var ruCatalog = svc.GetLocalizedCatalog("ru");
-        var expectedAdditions = new[] { "nasdeck.panel", "codex.chats", "antigravity.chats", "desktop.chat-inbox", "basic.comment" };
+        var expectedAdditions = new[] { "naflexdeck.panel", "codex.chats", "antigravity.chats", "desktop.chat-inbox", "basic.comment" };
         foreach (var typeId in expectedAdditions)
             Assert.True(enCatalog.Any(node => node.TypeId == typeId), $"Shipped catalog should contain {typeId}");
         Assert.True(enCatalog.Select(node => node.TypeId).Order().SequenceEqual(ruCatalog.Select(node => node.TypeId).Order()),
