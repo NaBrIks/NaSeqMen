@@ -161,6 +161,57 @@ internal sealed class PanelConnection : IDisposable
         finally { _writer.Release(); }
     }
 
+    public async Task WriteSourcesAsync(PanelState observed, IReadOnlyList<string> sources, CancellationToken ct)
+    {
+        if (!observed.Channels.Contains("sources"))
+            return;
+
+        await _writer.WaitAsync(ct);
+        try
+        {
+            await ExchangeSourcesAsync(observed, sources, ct);
+        }
+        finally
+        {
+            _writer.Release();
+        }
+    }
+
+    private async Task ExchangeSourcesAsync(PanelState observed, IReadOnlyList<string> sources, CancellationToken ct)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(6));
+        var pending = new TaskCompletionSource<PanelState>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int id;
+        lock (_gate)
+        {
+            if (_socket.State != WebSocketState.Open) throw new IOException("naflexdeck.disconnected");
+            if (State?.Generation != observed.Generation || State.Profile != observed.Profile)
+                throw new InvalidOperationException("naflexdeck.staleProfile");
+            id = _request == int.MaxValue ? 1 : _request + 1;
+            _request = id;
+            _pendingOp = PanelProtocol.Write;
+            _pending = pending;
+        }
+
+        try
+        {
+            var bytes = PanelProtocol.WriteSourcesCommand(id, observed, sources);
+            await _socket.SendAsync(bytes, WebSocketMessageType.Binary, true, deadline.Token);
+            var result = await pending.Task.WaitAsync(deadline.Token);
+            if (!result.Ok) throw new InvalidOperationException(result.Error);
+        }
+        catch (OperationCanceledException)
+        {
+            _socket.Abort();
+            throw;
+        }
+        finally
+        {
+            lock (_gate) if (ReferenceEquals(_pending, pending)) _pending = null;
+        }
+    }
+
     private async Task<PanelState> ExchangeAsync(int op, PanelState? observed, string? target,
         NotificationChunk? chunk, CancellationToken ct)
     {

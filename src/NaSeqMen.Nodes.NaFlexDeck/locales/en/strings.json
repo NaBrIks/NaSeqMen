@@ -10,6 +10,9 @@
         "notifications": {
           "label": "Notifications"
         },
+        "sources": {
+          "label": "Online sources"
+        },
         "select": {
           "label": "Select profile"
         },

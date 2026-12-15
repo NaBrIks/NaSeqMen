@@ -98,6 +98,43 @@ public sealed class NodeLocalizationService
             .ToArray();
     }
 
+    public IReadOnlyDictionary<string, string> GetLocalizedStatuses(string? requestedLang)
+    {
+        var langChain = BuildLangFallbackChain(requestedLang);
+        var bundleCache = new Dictionary<(Assembly, string), LocaleStringsBundle?>();
+        var merged = new Dictionary<string, string>(StringComparer.Ordinal);
+        var visitedAssemblies = new HashSet<Assembly>();
+
+        foreach (var reg in _registry.GetRegistrations())
+        {
+            if (!visitedAssemblies.Add(reg.Assembly))
+                continue;
+
+            // Apply lowest-priority fallback ("en") first, then specific language overrides.
+            for (var i = langChain.Count - 1; i >= 0; i--)
+            {
+                var lang = langChain[i];
+                var key = (reg.Assembly, lang);
+                if (!bundleCache.TryGetValue(key, out var bundle))
+                {
+                    bundle = TryLoadStringsBundle(reg, lang);
+                    bundleCache[key] = bundle;
+                }
+
+                if (bundle?.Statuses is null)
+                    continue;
+
+                foreach (var (statusKey, label) in bundle.Statuses)
+                {
+                    if (!string.IsNullOrWhiteSpace(statusKey) && !string.IsNullOrWhiteSpace(label))
+                        merged[statusKey] = label;
+                }
+            }
+        }
+
+        return merged;
+    }
+
     public NodeDocumentationResult? GetNodeDocumentation(string typeId, string? requestedLang)
     {
         if (!_registry.TryGetRegistration(typeId, out var reg))
@@ -515,6 +552,9 @@ public sealed class NodeLocalizationService
 
         [JsonPropertyName("nodes")]
         public Dictionary<string, NodeLocaleEntry>? Nodes { get; set; }
+
+        [JsonPropertyName("statuses")]
+        public Dictionary<string, string>? Statuses { get; set; }
     }
 
     private sealed class NodeLocaleEntry

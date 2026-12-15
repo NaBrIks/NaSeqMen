@@ -3,27 +3,43 @@
   "nodes": {
     "antigravity.chats": {
       "displayName": "Чаты Antigravity",
-      "description": "Читает список недавних чатов Google Antigravity и открывает выбранный чат.",
+      "description": "Отслеживает запуск Google Antigravity, читает список недавних бесед и открывает выбранный чат.",
       "ports": {
         "read": { "label": "Прочитать список" },
         "open": { "label": "Открыть чат" },
         "notifications": { "label": "Уведомления" }
+      },
+      "parameters": {
+        "dataDirectory": {
+          "label": "Папка данных",
+          "placeholder": "Авто (процесс / профиль пользователя)",
+          "description": "Необязательный явный путь к каталогу данных Antigravity. Оставьте пустым для автоматического определения по живому процессу."
+        },
+        "hideWhenOffline": {
+          "label": "Скрывать чаты при закрытом приложении",
+          "description": "Очищать список, пока окно Google Antigravity не запущено, и автоматически перечитывать при запуске или после обновления."
+        }
       }
     },
     "desktop.chat-inbox": {
       "displayName": "Общий список чатов",
-      "description": "Объединяет списки чатов и открывает выбранный чат в его приложении.",
+      "description": "Объединяет списки чатов запущенных приложений и открывает выбранный чат в его приложении.",
       "ports": {
         "snapshot": { "label": "Список источника" },
         "read": { "label": "Запросить список", "description": "Выдать текущий объединённый список на отдельный выход для чтения." },
         "list": { "label": "Список чатов", "description": "Текущий объединённый список в ответ на запрос или ручной запуск." },
         "open": { "label": "Открыть чат" },
-        "notifications": { "label": "Уведомления" }
+        "notifications": { "label": "Уведомления" },
+        "sources": { "label": "Онлайн-источники", "description": "Передаёт список и карту подключённых настольных приложений чатов." }
       }
     }
   },
   "statuses": {
-    "antigravity.source_connected": "Источник Antigravity подключён",
-    "antigravity.source_unavailable": "Источник Antigravity недоступен"
+    "antigravity.source_connected": "Antigravity в сети",
+    "antigravity.app_offline": "Antigravity не запущен",
+    "antigravity.source_unavailable": "Данные Antigravity недоступны",
+    "antigravity.schema_unsupported": "Схема БД Antigravity не поддерживается",
+    "desktop.sources_online": "В сети: {0}",
+    "desktop.sources_offline": "Приложения чатов не запущены"
   }
 }

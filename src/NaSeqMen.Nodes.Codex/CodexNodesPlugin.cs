@@ -13,7 +13,7 @@ public sealed class CodexNodesPlugin : INodePlugin
 
     public IEnumerable<Func<INode>> GetNodeFactories()
     {
-        yield return () => new CodexChatsNode(_inbox);
+        yield return () => new CodexChatsNode(_inbox, CodexDesktopWindow.ProbePresence);
     }
 
     public Task<object?> HandleActionAsync(string action, JsonElement? data, CancellationToken cancellationToken)

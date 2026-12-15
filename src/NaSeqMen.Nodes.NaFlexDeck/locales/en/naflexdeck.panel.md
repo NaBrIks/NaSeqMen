@@ -35,6 +35,7 @@ The NaSeqMen source includes `examples/naflexdeck-studio.workspace.json` for one
 | Input | Type | What to send |
 | --- | --- | --- |
 | **Notifications** (`notifications`) | Object | An array of rows from a chat source or the inbox. |
+| **Online sources** (`sources`) | Object | Optional list/map of online chat apps (also forwarded automatically from `onlineSources` metadata on `Notifications` when supported by the panel). |
 | **Select profile** (`select`) | String | An installed panel profile ID, such as `desk`. |
 | **Read profile and color scheme** (`read`) | Event | A request to read the active settings from the controller. |
 | **Set color scheme** (`setTheme`) | String | `light`, `cream`, `emerald`, or `dark`. |

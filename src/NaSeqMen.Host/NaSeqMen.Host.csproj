@@ -3,6 +3,7 @@
     <TargetFramework>net11.0-windows</TargetFramework>
     <OutputType>WinExe</OutputType>
     <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <RootNamespace>NaSeqMen.Host</RootNamespace>
     <AssemblyName>NaSeqMen.Host</AssemblyName>

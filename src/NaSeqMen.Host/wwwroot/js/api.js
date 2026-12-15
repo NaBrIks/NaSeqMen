@@ -5,6 +5,12 @@ const Api = {
     return res.json();
   },
 
+  async getStatuses(lang = "en") {
+    const res = await fetch(`/api/statuses?lang=${encodeURIComponent(lang || "en")}`);
+    if (!res.ok) return {};
+    return res.json();
+  },
+
   async getLanguages() {
     const res = await fetch("/api/languages");
     if (!res.ok) return [{ code: "en", nativeName: "English" }, { code: "ru", nativeName: "Русский" }];

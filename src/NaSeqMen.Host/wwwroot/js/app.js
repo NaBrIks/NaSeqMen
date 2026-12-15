@@ -42,9 +42,14 @@ async function init() {
   const langs = await Api.getLanguages();
   populateLanguageSelector(langs);
 
-  catalog = await Api.getCatalog(currentLang);
+  const [catalogLoaded, statusesLoaded] = await Promise.all([
+    Api.getCatalog(currentLang),
+    Api.getStatuses(currentLang),
+  ]);
+  catalog = catalogLoaded;
   pluginsInfo = await Api.getPlugins();
   canvas.setCatalog(catalog);
+  canvas.setStatuses(statusesLoaded);
   HelpPanel.init(catalog);
   renderPalette();
 
@@ -428,9 +433,15 @@ function populateLanguageSelector(languages) {
 
 async function switchLanguage(langCode) {
   setLang(langCode);
-  catalog = await Api.getCatalog(currentLang);
+  const [catalogLoaded, statusesLoaded] = await Promise.all([
+    Api.getCatalog(currentLang),
+    Api.getStatuses(currentLang),
+  ]);
+  catalog = catalogLoaded;
   canvas.setCatalog(catalog);
+  canvas.setStatuses(statusesLoaded);
   canvas.render();
+  applyCachedStates();
   renderPalette();
   HelpPanel.setCatalog(catalog);
   setDirty(dirty);

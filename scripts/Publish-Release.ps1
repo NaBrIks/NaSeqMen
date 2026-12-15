@@ -129,6 +129,13 @@ foreach ($p in $externalPlugins) {
 Write-Host 'Cleaning symbols and XML docs...'
 Get-ChildItem -LiteralPath $appStage -Recurse -File -Include '*.pdb', '*.xml', 'interception.dll' | Remove-Item -Force
 
+# Verify WPF / UIAutomation runtime assemblies required by external plugins are staged in self-contained root
+foreach ($uiaDll in @('UIAutomationClient.dll', 'UIAutomationTypes.dll')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $appStage $uiaDll))) {
+        Fail "Missing required runtime assembly '$uiaDll' in $appStage (check <UseWPF>true</UseWPF> in NaSeqMen.Host.csproj)."
+    }
+}
+
 # Copy license, notices, docs, and changelog into distribution root
 foreach ($doc in @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'README.ru.md', 'CHANGELOG.md')) {
     $srcFile = Join-Path $repoRoot $doc

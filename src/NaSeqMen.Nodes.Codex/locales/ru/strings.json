@@ -5,7 +5,7 @@
   "nodes": {
     "codex.chats": {
       "displayName": "Чаты Codex",
-      "description": "Показывает активные и недавние чаты Codex Desktop и открывает выбранный чат.",
+      "description": "Отслеживает запуск Codex Desktop, показывает активные и недавние чаты и открывает выбранный чат.",
       "ports": {
         "open": {
           "label": "Открыть чат",
@@ -19,11 +19,24 @@
           "label": "Уведомления",
           "description": "Все доступные чаты с идентификаторами, заголовками и состояниями. Просмотренный результат перемещается ниже непрочитанных. Новое завершение того же чата снова попадает в готовые."
         }
+      },
+      "parameters": {
+        "dataDirectory": {
+          "label": "Папка данных",
+          "placeholder": "Авто (процесс / CODEX_HOME / .codex)",
+          "description": "Необязательный явный путь к каталогу данных Codex. Оставьте пустым для автоматического определения по живому процессу."
+        },
+        "hideWhenOffline": {
+          "label": "Скрывать чаты при закрытом приложении",
+          "description": "Очищать список, пока окно Codex Desktop не запущено, и автоматически перечитывать при запуске или после обновления."
+        }
       }
     }
   },
   "statuses": {
-    "codex.source_connected": "Источник Codex подключён",
-    "codex.source_unavailable": "Источник Codex недоступен"
+    "codex.source_connected": "Codex в сети",
+    "codex.app_offline": "Codex не запущен",
+    "codex.source_unavailable": "Данные Codex недоступны",
+    "codex.schema_unsupported": "Схема БД Codex не поддерживается"
   }
 }

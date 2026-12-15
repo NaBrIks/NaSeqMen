@@ -1,10 +1,16 @@
 # Codex Chats
 
-This node exposes desktop Codex chat states to a NaSeqMen graph and opens a selected chat in the Windows app. Connect it to a NaFlexDeck panel or inspect the list with a **Debug** node.
+This node tracks Codex Desktop presence in your Windows session, exposes local chat states to a NaSeqMen graph, and opens a selected chat in the Windows app. Connect it to a NaFlexDeck panel or inspect the list with a **Debug** node.
 
 ## Requirements
 
-Set up Codex Desktop with the same Windows account that runs NaSeqMen Host. The node reads local Codex data. It requires no OpenAI API key. Read state is tracked separately for each completed turn.
+Run Codex Desktop under the same Windows account and session as NaSeqMen Host. The node reads local Codex data in read-only mode and requires no OpenAI API key. Read state is tracked separately for each completed turn.
+
+## Online presence, automatic paths & version resilience
+
+- **Online detection & auto-reload:** The node monitors the Codex window and process ID (`ChatGPT` / `Codex`) within the current Windows session/SID. When **Hide chats when app is closed** is enabled, chats are hidden while Codex is closed or restarting after an update and automatically reloaded once the window returns.
+- **Automatic Data Directory:** Leave **Data Directory** empty to resolve the active data directory automatically from the running process (`CODEX_HOME` env, `--codex-home`, portable folder) with fallback to `CODEX_HOME` and `%USERPROFILE%\.codex`.
+- **DB schema versioning (N / N−1):** The reader discovers `state_*.sqlite` and `thread_history_*.sqlite` files in descending version order and inspects tables/columns via `PRAGMA table_info`, keeping optional fields resilient without crashing if Codex updates its schema (`Codex DB schema unsupported`).
 
 ## Connect the node
 
@@ -22,20 +28,16 @@ Use a **Desktop Chat Inbox** to combine Codex and Antigravity lists and route th
 - **Working** indicates a turn in progress.
 - **Read** indicates a viewed result. Its row remains available to reopen. A later completion in the same chat can become unread again.
 
-Tapping a row opens the chat. Answer questions and handle permission prompts in Codex. A detected question stays marked until Codex accepts a reply or the current turn ends.
-
 ## Ports
 
 | Direction | Port | Data |
 | --- | --- | --- |
 | Input | **Read list** (`read`) | An event requesting the current list. |
 | Input | **Open chat** (`open`) | An ID from that list. |
-| Output | **Notifications** (`notifications`) | An array of rows with ID, title, state and source. |
+| Output | **Notifications** (`notifications`) | An array of rows with ID, title, state, source, model, reasoning effort, and `sourceOnline` / `chatSource` properties. |
 
-Each row also carries the Codex Desktop model (`model`) and reasoning effort (`reasoningEffort`) for that chat. The effort retains its English label, such as `xhigh`. An empty value means that field is unavailable.
-
-The adapter keeps read receipts beside an explicitly configured workspace file or in NaSeqMen's local data directory for the default workspace. Set `NASEQMEN_CODEX_RECEIPTS` to an absolute path to share the receipt file. It stores IDs and read state without chat titles or messages.
+The adapter keeps read receipts beside an explicitly configured workspace file or in NaSeqMen's local data directory for the default workspace. Set `NASEQMEN_CODEX_RECEIPTS` to an absolute path to share the receipt file.
 
 ## Troubleshooting an empty list
 
-Check that desktop Codex is set up in the same Windows session and has available chats. To isolate the source, connect a virtual button to **Read list** and connect **Notifications** to **Debug**. If Debug shows rows, check the panel's active profile and its graph connections.
+Check that Codex Desktop is running in the same Windows session and has available chats. To isolate the source, connect **Notifications** to **Debug**. If Debug shows rows, check the panel's active profile and its graph connections.

@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: MIT
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 namespace NaSeqMen.Nodes.Codex;
+
+internal sealed class SqliteSchemaException(string code, string detail) : IOException($"{code}: {detail}")
+{
+    public string Code { get; } = code;
+}
 
 internal sealed class ReadOnlySqlite : IDisposable
 {
@@ -41,6 +47,86 @@ internal sealed class ReadOnlySqlite : IDisposable
     {
         Check(Native.Prepare(_database, sql, -1, out var handle, 0));
         return new Statement(this, handle);
+    }
+
+    internal bool HasTable(string table, string schema = "main")
+    {
+        var safeSchema = ValidateIdentifier(schema);
+        using var stmt = Prepare($"SELECT 1 FROM {safeSchema}.sqlite_master WHERE type='table' AND name=?1");
+        stmt.BindText(1, table);
+        return stmt.MoveNext();
+    }
+
+    internal HashSet<string> GetColumns(string table, string schema = "main")
+    {
+        var safeSchema = ValidateIdentifier(schema);
+        var escapedTable = table.Replace("\"", "\"\"");
+        var cols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var stmt = Prepare($"PRAGMA {safeSchema}.table_info(\"{escapedTable}\")");
+        while (stmt.MoveNext())
+        {
+            var colName = stmt.Text(1);
+            if (!string.IsNullOrWhiteSpace(colName))
+                cols.Add(colName);
+        }
+        return cols;
+    }
+
+    internal static IReadOnlyList<string> FindVersionedFiles(
+        string directory,
+        string prefix,
+        string extension,
+        string? unversionedFallback = null)
+    {
+        if (!Directory.Exists(directory))
+            return Array.Empty<string>();
+
+        var versioned = new List<(int Version, string Path)>();
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(directory, $"{prefix}*{extension}"))
+            {
+                var name = Path.GetFileName(file);
+                if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+                    !name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var middle = name.AsSpan(prefix.Length, name.Length - prefix.Length - extension.Length);
+                if (middle.Length > 1 && (middle[0] == 'v' || middle[0] == 'V'))
+                    middle = middle[1..];
+
+                if (int.TryParse(middle, NumberStyles.None, CultureInfo.InvariantCulture, out var ver))
+                    versioned.Add((ver, file));
+            }
+        }
+        catch (IOException)
+        {
+            return Array.Empty<string>();
+        }
+
+        versioned.Sort(static (a, b) => b.Version.CompareTo(a.Version));
+        var results = versioned.Select(x => x.Path).ToList();
+
+        if (!string.IsNullOrWhiteSpace(unversionedFallback))
+        {
+            var fallbackPath = Path.Combine(directory, unversionedFallback);
+            if (File.Exists(fallbackPath) && !results.Contains(fallbackPath, StringComparer.OrdinalIgnoreCase))
+                results.Add(fallbackPath);
+        }
+
+        return results;
+    }
+
+    private static string ValidateIdentifier(string identifier)
+    {
+        foreach (var ch in identifier)
+        {
+            if (!char.IsAsciiLetterOrDigit(ch) && ch != '_')
+                throw new ArgumentException($"Invalid SQLite identifier '{identifier}'.", nameof(identifier));
+        }
+        return identifier;
     }
 
     private static string ReadOnlyUri(string path) => new Uri(path).AbsoluteUri + "?mode=ro";

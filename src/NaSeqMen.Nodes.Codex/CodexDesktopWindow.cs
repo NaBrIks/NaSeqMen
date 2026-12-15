@@ -10,6 +10,51 @@ namespace NaSeqMen.Nodes.Codex;
 internal static class CodexDesktopWindow
 {
     private const string PackageFamily = "OpenAI.Codex_2p2nqsd0c76g0";
+    private static readonly string[] CandidateImages = ["ChatGPT", "Codex", "codex"];
+
+    internal static DesktopAppPresence ProbePresence()
+    {
+        var sessionProcs = new List<Process>();
+        try
+        {
+            Process? main = null;
+            nint mainHwnd = 0;
+
+            foreach (var image in CandidateImages)
+            {
+                foreach (var candidate in Process.GetProcessesByName(image))
+                {
+                    if (!DesktopProcessProbe.IsSameSessionAndUser(candidate))
+                    {
+                        candidate.Dispose();
+                        continue;
+                    }
+
+                    sessionProcs.Add(candidate);
+                    if (main is null && candidate.MainWindowHandle != 0 && IsCodexUiProcess(candidate, image))
+                    {
+                        main = candidate;
+                        mainHwnd = candidate.MainWindowHandle;
+                    }
+                }
+            }
+
+            if (main is null || mainHwnd == 0)
+            {
+                var discoveredOffline = DesktopProcessProbe.DiscoverCodexDataDir(sessionProcs);
+                return new DesktopAppPresence(false, 0, 0, null, discoveredOffline);
+            }
+
+            var exePath = DesktopProcessProbe.TryGetExecutablePath(main);
+            var discovered = DesktopProcessProbe.DiscoverCodexDataDir(sessionProcs);
+            return new DesktopAppPresence(true, main.Id, mainHwnd, exePath, discovered);
+        }
+        finally
+        {
+            foreach (var proc in sessionProcs)
+                proc.Dispose();
+        }
+    }
 
     internal static void Open(Guid thread)
     {
@@ -30,20 +75,26 @@ internal static class CodexDesktopWindow
     private static (nint Handle, int ProcessId) FindMainWindow()
     {
         (nint Handle, int ProcessId) result = default;
-        foreach (var image in new[] { "ChatGPT", "Codex" })
+        foreach (var image in CandidateImages)
         {
             foreach (var candidate in Process.GetProcessesByName(image))
             {
                 using (candidate)
                 {
                     if (result.Handle != 0) continue;
+                    if (!DesktopProcessProbe.IsSameSessionAndUser(candidate)) continue;
                     var window = candidate.MainWindowHandle;
-                    if (window != 0 && IsCodexPackage(candidate.Id)) result = (window, candidate.Id);
+                    if (window != 0 && IsCodexUiProcess(candidate, image))
+                        result = (window, candidate.Id);
                 }
             }
         }
         return result;
     }
+
+    private static bool IsCodexUiProcess(Process process, string imageName)
+        => IsCodexPackage(process.Id) ||
+           string.Equals(imageName, "Codex", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsCodexPackage(int processId)
     {

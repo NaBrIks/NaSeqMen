@@ -24,6 +24,7 @@ public sealed class PanelNode : NodeBase
         Inputs =
         [
             Port("notifications", "Notifications", PortDirection.Input, PortDataType.Object),
+            Port("sources", "Online sources", PortDirection.Input, PortDataType.Object),
             Port("select", "Select profile", PortDirection.Input, PortDataType.String),
             Port("read", "Read profile and color scheme", PortDirection.Input, PortDataType.Event),
             Port("setTheme", "Set color scheme", PortDirection.Input, PortDataType.String)
@@ -179,6 +180,19 @@ public sealed class PanelNode : NodeBase
                         throw new InvalidOperationException("naflexdeck.staleProfile");
                     var rows = PanelProtocol.Rows(message.Payload);
                     await connection.WriteNotificationsAsync(state, rows, ct);
+                    if (state.Channels.Contains("sources") &&
+                        message.Properties.TryGetValue("onlineSources", out var rawSources))
+                    {
+                        await connection.WriteSourcesAsync(state, PanelProtocol.ParseSources(rawSources), ct);
+                    }
+                    break;
+                case "sources":
+                    if (!_profiles.Contains(state.Profile) || !MatchesOrigin(message, connection, state))
+                        throw new InvalidOperationException("naflexdeck.staleProfile");
+                    if (state.Channels.Contains("sources"))
+                    {
+                        await connection.WriteSourcesAsync(state, PanelProtocol.ParseSources(message.Payload), ct);
+                    }
                     break;
                 default: throw new InvalidDataException("naflexdeck.unknownPort");
             }

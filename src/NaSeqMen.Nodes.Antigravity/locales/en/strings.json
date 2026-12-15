@@ -3,27 +3,43 @@
   "nodes": {
     "antigravity.chats": {
       "displayName": "Antigravity Chats",
-      "description": "Reads recent Google Antigravity conversations and opens a selected chat.",
+      "description": "Reads recent Google Antigravity conversations, tracks app online presence, and opens a selected chat.",
       "ports": {
         "read": { "label": "Read list" },
         "open": { "label": "Open chat" },
         "notifications": { "label": "Notifications" }
+      },
+      "parameters": {
+        "dataDirectory": {
+          "label": "Data Directory",
+          "placeholder": "Auto (process / user profile)",
+          "description": "Optional override for the Antigravity data folder. Leave empty to detect automatically from the running app process."
+        },
+        "hideWhenOffline": {
+          "label": "Hide chats when app is closed",
+          "description": "Clear emitted chats while Google Antigravity has no live window, and reload automatically when it starts or updates."
+        }
       }
     },
     "desktop.chat-inbox": {
       "displayName": "Desktop Chat Inbox",
-      "description": "Combines chat lists and routes the selected item to its source.",
+      "description": "Combines chat lists from online desktop apps and routes the selected item to its source.",
       "ports": {
         "snapshot": { "label": "Source snapshot" },
         "read": { "label": "Get chat list", "description": "Return the current combined list on the dedicated read output." },
         "list": { "label": "Chat list", "description": "The current combined list on request or manual trigger." },
         "open": { "label": "Open chat" },
-        "notifications": { "label": "Notifications" }
+        "notifications": { "label": "Notifications" },
+        "sources": { "label": "Online sources", "description": "Publishes the current list and map of online desktop chat applications." }
       }
     }
   },
   "statuses": {
-    "antigravity.source_connected": "Antigravity source connected",
-    "antigravity.source_unavailable": "Antigravity source unavailable"
+    "antigravity.source_connected": "Antigravity online",
+    "antigravity.app_offline": "Antigravity offline",
+    "antigravity.source_unavailable": "Antigravity data unavailable",
+    "antigravity.schema_unsupported": "Antigravity DB schema unsupported",
+    "desktop.sources_online": "Online: {0}",
+    "desktop.sources_offline": "No chat apps online"
   }
 }

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ModelContextProtocol.AspNetCore;
@@ -144,6 +145,8 @@ app.MapMcp("/mcp").RequireHost("127.0.0.1", "localhost").AddEndpointFilter(async
 // --- REST API ---
 
 app.MapGet("/api/catalog", (string? lang, NodeLocalizationService loc) => Results.Ok(loc.GetLocalizedCatalog(lang)));
+
+app.MapGet("/api/statuses", (string? lang, NodeLocalizationService loc) => Results.Ok(loc.GetLocalizedStatuses(lang)));
 
 app.MapGet("/api/languages", (NodeLocalizationService loc) => Results.Ok(loc.GetAvailableLanguages()));
 

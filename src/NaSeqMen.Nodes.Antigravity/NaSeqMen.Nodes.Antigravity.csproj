@@ -4,10 +4,12 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="NaSeqMen.Tests" />
     <ProjectReference Include="../NaSeqMen.Core/NaSeqMen.Core.csproj" Private="false" ExcludeAssets="runtime" />
     <Compile Include="../NaSeqMen.Nodes.Codex/ReadOnlySqlite.cs" Link="ReadOnlySqlite.cs" />
     <Compile Include="../NaSeqMen.Nodes.Codex/ChatDisplayOrder.cs" Link="ChatDisplayOrder.cs" />
     <Compile Include="../NaSeqMen.Nodes.Codex/DesktopForeground.cs" Link="DesktopForeground.cs" />
+    <Compile Include="../NaSeqMen.Nodes.Codex/DesktopProcessProbe.cs" Link="DesktopProcessProbe.cs" />
     <None Update="locales/**/*" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="locales/**/*" LogicalName="locales/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>

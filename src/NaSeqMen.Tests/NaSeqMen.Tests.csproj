@@ -7,6 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\NaSeqMen.Nodes.Codex\NaSeqMen.Nodes.Codex.csproj" />
+    <ProjectReference Include="..\NaSeqMen.Nodes.Antigravity\NaSeqMen.Nodes.Antigravity.csproj" Aliases="AntigravityAsm" />
+    <ProjectReference Include="..\NaSeqMen.Nodes.NaFlexDeck\NaSeqMen.Nodes.NaFlexDeck.csproj" />
     <ProjectReference Include="..\NaSeqMen.Core\NaSeqMen.Core.csproj" />
     <ProjectReference Include="..\NaSeqMen.Engine\NaSeqMen.Engine.csproj" />
     <ProjectReference Include="..\NaSeqMen.Nodes.Basic\NaSeqMen.Nodes.Basic.csproj" />

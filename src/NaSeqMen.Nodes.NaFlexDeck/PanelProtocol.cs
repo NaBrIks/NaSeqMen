@@ -68,6 +68,61 @@ internal static class PanelProtocol
         return w.Encode();
     }
 
+    internal static byte[] WriteSourcesCommand(int request, PanelState current, IReadOnlyList<string> onlineSources)
+    {
+        var w = new CborWriter();
+        w.WriteStartArray(3);
+        w.WriteInt32(1); w.WriteInt32(Write);
+        w.WriteStartMap(5);
+        w.WriteTextString("request"); w.WriteInt32(request);
+        w.WriteTextString("profile"); w.WriteTextString(current.Profile);
+        w.WriteTextString("generation"); w.WriteInt32(current.Generation);
+        w.WriteTextString("channel"); w.WriteTextString("sources");
+        w.WriteTextString("value"); w.WriteStartArray(onlineSources.Count);
+        foreach (var src in onlineSources)
+            w.WriteTextString(src);
+        w.WriteEndArray();
+        w.WriteEndMap();
+        w.WriteEndArray();
+        return w.Encode();
+    }
+
+    internal static string[] ParseSources(object? raw)
+    {
+        if (raw is null) return [];
+
+        IEnumerable<string?> candidates;
+        if (raw is string[] arr)
+        {
+            candidates = arr;
+        }
+        else if (raw is IEnumerable<string> seq)
+        {
+            candidates = seq;
+        }
+        else
+        {
+            var json = raw is JsonElement elem ? elem : JsonSerializer.SerializeToElement(raw);
+            if (json.ValueKind == JsonValueKind.Object &&
+                json.TryGetProperty("online", out var onlineProp))
+            {
+                json = onlineProp;
+            }
+            if (json.ValueKind != JsonValueKind.Array)
+                return [];
+            candidates = json.EnumerateArray()
+                .Where(x => x.ValueKind == JsonValueKind.String)
+                .Select(x => x.GetString());
+        }
+
+        return candidates
+            .Where(s => s is ("codex" or "antigravity" or "claude"))
+            .Cast<string>()
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToArray();
+    }
+
     internal static IReadOnlyList<Notification> Rows(object? payload)
     {
         var data = payload is JsonElement json ? json : JsonSerializer.SerializeToElement(payload);
@@ -103,7 +158,7 @@ internal static class PanelProtocol
         int op = r.ReadInt32();
         object message = op switch
         {
-            0 when r.ReadTextString() == "NaFlexDeck" => "hello",
+            0 when r.ReadTextString() is "NaFlexDeck" or "NaSDeck" => "hello",
             15 => State(r),
             16 => Event(r),
             5 => throw new InvalidDataException(r.ReadTextString()),

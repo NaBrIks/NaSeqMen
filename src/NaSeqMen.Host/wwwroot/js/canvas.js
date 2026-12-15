@@ -64,6 +64,7 @@ class NodeCanvas {
 
     this.flow = null;
     this.catalogMap = new Map();
+    this.statusMap = {};
     this.selectedNodeIds = new Set();
     this.selectedEdgeId = null;
 
@@ -84,6 +85,25 @@ class NodeCanvas {
   setCatalog(descriptors) {
     this.catalogMap.clear();
     descriptors.forEach((d) => this.catalogMap.set(d.typeId, d));
+  }
+
+  setStatuses(statusMap) {
+    this.statusMap = statusMap && typeof statusMap === "object" ? statusMap : {};
+  }
+
+  formatNodeStatus(rawText) {
+    if (!rawText) return "";
+    const sep = rawText.indexOf("|");
+    if (sep > 0) {
+      const key = rawText.slice(0, sep);
+      const arg = rawText.slice(sep + 1);
+      const template = this.statusMap[key];
+      if (template) {
+        return template.includes("{0}") ? template.replace("{0}", arg) : `${template}: ${arg}`;
+      }
+      return arg ? `${key}: ${arg}` : key;
+    }
+    return this.statusMap[rawText] || rawText;
   }
 
   setFlow(flow) {
@@ -690,7 +710,7 @@ class NodeCanvas {
       return;
     }
     bar.style.display = "flex";
-    bar.querySelector(".node-status-text").textContent = text;
+    bar.querySelector(".node-status-text").textContent = this.formatNodeStatus(text);
   }
 
   _handleNodeMouseDown(e, node) {

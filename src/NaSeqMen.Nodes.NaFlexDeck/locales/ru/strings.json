@@ -10,6 +10,9 @@
         "notifications": {
           "label": "Уведомления"
         },
+        "sources": {
+          "label": "Онлайн-источники"
+        },
         "select": {
           "label": "Выбрать профиль"
         },

@@ -6,13 +6,18 @@ using NaSeqMen.Nodes.Conversations;
 
 namespace NaSeqMen.Nodes.Codex;
 
-internal sealed class CodexInbox(string path, Func<CancellationToken, ChatNotification[]> source, Action<Guid> open)
+internal sealed class CodexInbox(string path, Func<string?, CancellationToken, ChatNotification[]> source, Action<Guid> open)
 {
     private sealed record Receipt(string Id, bool Working, bool Read, bool Opened, bool? DesktopUnread,
         DateTimeOffset? OpenedAt = null);
     private sealed record Journal(int Version, Dictionary<Guid, Receipt> Threads);
     private readonly string _mutexName = "Local\\NaSeqMen.Codex." + Convert.ToHexString(
         SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())));
+
+    internal CodexInbox(string path, Func<CancellationToken, ChatNotification[]> source, Action<Guid> open)
+        : this(path, (_, ct) => source(ct), open)
+    {
+    }
 
     internal static CodexInbox ForWorkspace()
     {
@@ -24,11 +29,15 @@ internal sealed class CodexInbox(string path, Func<CancellationToken, ChatNotifi
         var path = string.IsNullOrWhiteSpace(workspace)
             ? Path.Combine(directory, "NaSeqMen", "Codex", (Environment.GetEnvironmentVariable("NASEQMEN_PORT") ?? "17980") + ".json")
             : Path.GetFullPath(workspace) + ".codex-read.json";
-        return new CodexInbox(string.IsNullOrWhiteSpace(configured) ? path : configured, CodexDesktopSource.Read,
+        return new CodexInbox(string.IsNullOrWhiteSpace(configured) ? path : configured,
+            static (dir, ct) => CodexDesktopSource.Read(dir, ct),
             CodexDesktopWindow.Open);
     }
 
     internal ChatNotification[] Snapshot(string? openId, CancellationToken ct)
+        => Snapshot(openId, null, ct);
+
+    internal ChatNotification[] Snapshot(string? openId, string? dataDirectory, CancellationToken ct)
     {
         using var mutex = new Mutex(false, _mutexName);
         try
@@ -41,7 +50,7 @@ internal sealed class CodexInbox(string path, Func<CancellationToken, ChatNotifi
         {
             ct.ThrowIfCancellationRequested();
             var journal = Load();
-            var rows = source(ct);
+            var rows = source(dataDirectory, ct);
             if (openId != null)
             {
                 var target = rows.FirstOrDefault(row => row.Id == openId)
@@ -75,10 +84,20 @@ internal sealed class CodexInbox(string path, Func<CancellationToken, ChatNotifi
                     journal.Threads[row.ThreadId] = receipt;
                     dirty = true;
                 }
+                var effectiveState = row.AwaitingAnswer ? "attention" : receipt.Read ? "read" : row.State;
+                var effectiveOpenedAt = effectiveState == "read"
+                    ? (openedAt, row.RecencyAt) switch
+                    {
+                        (not null, not null) => openedAt > row.RecencyAt ? openedAt : row.RecencyAt,
+                        (not null, null) => openedAt,
+                        (null, not null) => row.RecencyAt,
+                        _ => null,
+                    }
+                    : openedAt;
                 rows[i] = row with
                 {
-                    State = row.AwaitingAnswer ? "attention" : receipt.Read ? "read" : row.State,
-                    OpenedAt = openedAt
+                    State = effectiveState,
+                    OpenedAt = effectiveOpenedAt
                 };
             }
             if (dirty) Save(journal);

@@ -18,35 +18,59 @@ internal static class CodexQuestions
 
     internal static bool IsPending(ReadOnlySqlite db, Guid threadId, string turnId, CancellationToken ct)
     {
-        var outstanding = new HashSet<(string CallId, int Index)>();
-        using var items = db.Prepare(CurrentTurnItems);
-        items.BindText(1, threadId.ToString("D"));
-        items.BindText(2, turnId);
-        while (items.MoveNext())
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            using var document = JsonDocument.Parse(items.Text(2));
-            var item = document.RootElement;
-            if (items.Text(0) == "agentMessage")
+            var cols = db.GetColumns("thread_items", "history");
+            if (!cols.Contains("thread_id") || !cols.Contains("turn_id") || !cols.Contains("item_type") ||
+                !cols.Contains("item_id") || !cols.Contains("item_json") || !cols.Contains("rollout_ordinal"))
+                return false;
+
+            var outstanding = new HashSet<(string CallId, int Index)>();
+            using var items = db.Prepare(CurrentTurnItems);
+            items.BindText(1, threadId.ToString("D"));
+            items.BindText(2, turnId);
+            while (items.MoveNext())
             {
-                if (item.TryGetProperty("delivery", out var delivery) && delivery.ValueKind == JsonValueKind.String &&
-                    delivery.ValueEquals("async") &&
-                    item.TryGetProperty("questions", out var questions) && questions.ValueKind == JsonValueKind.Array)
+                ct.ThrowIfCancellationRequested();
+                JsonDocument? document;
+                try
                 {
-                    var callId = items.Text(1);
-                    for (var index = 0; index < questions.GetArrayLength(); index++)
-                        outstanding.Add((callId, index));
+                    document = JsonDocument.Parse(items.Text(2));
+                }
+                catch (JsonException)
+                {
+                    continue;
+                }
+
+                using (document)
+                {
+                    var item = document.RootElement;
+                    if (items.Text(0) == "agentMessage")
+                    {
+                        if (item.TryGetProperty("delivery", out var delivery) && delivery.ValueKind == JsonValueKind.String &&
+                            delivery.ValueEquals("async") &&
+                            item.TryGetProperty("questions", out var questions) && questions.ValueKind == JsonValueKind.Array)
+                        {
+                            var callId = items.Text(1);
+                            for (var index = 0; index < questions.GetArrayLength(); index++)
+                                outstanding.Add((callId, index));
+                        }
+                    }
+                    else if (outstanding.Count != 0 && TryGetReplyContent(items.Text(0), item, out var content) &&
+                             content.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var part in content.EnumerateArray())
+                            if (part.TryGetProperty("text", out var value) && value.ValueKind == JsonValueKind.String)
+                                ApplyReply(value.GetString()!, outstanding);
+                    }
                 }
             }
-            else if (outstanding.Count != 0 && TryGetReplyContent(items.Text(0), item, out var content) &&
-                     content.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var part in content.EnumerateArray())
-                    if (part.TryGetProperty("text", out var value) && value.ValueKind == JsonValueKind.String)
-                        ApplyReply(value.GetString()!, outstanding);
-            }
+            return outstanding.Count > 0;
         }
-        return outstanding.Count > 0;
+        catch (IOException)
+        {
+            return false;
+        }
     }
 
     private static bool TryGetReplyContent(string itemType, JsonElement item, out JsonElement content)
