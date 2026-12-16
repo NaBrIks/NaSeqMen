@@ -252,9 +252,13 @@ internal sealed class TrayHost : IDisposable
         private readonly Button _openEditorBtn;
         private readonly Button _exitBtn;
         private readonly ToolTip _toolTip;
+        private readonly System.Windows.Forms.Timer _leaveCheckTimer;
         private readonly int _panelWidth;
         private readonly int _innerWidth;
         private readonly float _dpiScale;
+        private DateTime _shownUtc;
+        private DateTime? _cursorLeftUtc;
+        private bool _hasEnteredBounds;
 
         private bool IsRu => _overlay.UiLang == "ru";
 
@@ -289,6 +293,9 @@ internal sealed class TrayHost : IDisposable
                 AutoPopDelay = 5000,
                 ShowAlways = true,
             };
+
+            _leaveCheckTimer = new System.Windows.Forms.Timer { Interval = 100 };
+            _leaveCheckTimer.Tick += OnLeaveCheckTick;
 
             _dpiScale = Math.Max(1f, DeviceDpi / 96f);
             var pad = S(16);
@@ -467,13 +474,67 @@ internal sealed class TrayHost : IDisposable
             Deactivate += (_, _) =>
             {
                 _onDeactivated();
-                Hide();
+                if (!Bounds.Contains(Cursor.Position))
+                {
+                    _leaveCheckTimer.Stop();
+                    Hide();
+                }
+                else
+                {
+                    _hasEnteredBounds = true;
+                    _cursorLeftUtc = null;
+                    _leaveCheckTimer.Start();
+                }
+            };
+            VisibleChanged += (_, _) =>
+            {
+                if (!Visible)
+                {
+                    _leaveCheckTimer.Stop();
+                    _cursorLeftUtc = null;
+                }
             };
             KeyDown += (_, e) =>
             {
                 if (e.KeyCode == Keys.Escape)
                     Hide();
             };
+        }
+
+        private void OnLeaveCheckTick(object? sender, EventArgs e)
+        {
+            if (!Visible || IsDisposed)
+            {
+                _leaveCheckTimer.Stop();
+                return;
+            }
+
+            var now = DateTime.UtcNow;
+            if (Bounds.Contains(Cursor.Position))
+            {
+                _hasEnteredBounds = true;
+                _cursorLeftUtc = null;
+                return;
+            }
+
+            var delayMs = _hasEnteredBounds ? 700 : 2500;
+            _cursorLeftUtc ??= _hasEnteredBounds ? now : _shownUtc;
+            if ((now - _cursorLeftUtc.Value).TotalMilliseconds >= delayMs)
+            {
+                _leaveCheckTimer.Stop();
+                Hide();
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _leaveCheckTimer.Stop();
+                _leaveCheckTimer.Dispose();
+                _toolTip.Dispose();
+            }
+            base.Dispose(disposing);
         }
 
         private int S(int px) => Math.Max(1, (int)Math.Round(px * _dpiScale));
@@ -492,8 +553,12 @@ internal sealed class TrayHost : IDisposable
             var x = Math.Clamp(anchor.X - Width / 2, wa.Left + 8, wa.Right - Width - 8);
             var y = Math.Clamp(anchor.Y - Height - 12, wa.Top + 8, wa.Bottom - Height - 8);
             Location = new Point(x, y);
+            _shownUtc = DateTime.UtcNow;
+            _cursorLeftUtc = null;
+            _hasEnteredBounds = Bounds.Contains(Cursor.Position);
             Show();
             Activate();
+            _leaveCheckTimer.Start();
         }
 
         public void RefreshContent()
@@ -580,6 +645,11 @@ internal sealed class TrayHost : IDisposable
                     btn.Click += (_, _) =>
                     {
                         _overlay.Open(target.NodeId, target.WindowId, activate: true);
+                        BeginInvoke(new Action(() =>
+                        {
+                            if (!IsDisposed && Visible)
+                                RefreshContent();
+                        }));
                     };
 
                     var swHost = new Panel
@@ -597,7 +667,7 @@ internal sealed class TrayHost : IDisposable
                     _toolTip.SetToolTip(toggle, toggleTip);
                     toggle.Click += (_, _) =>
                     {
-                        _overlay.ToggleWindow(target.WindowId, target.NodeId);
+                        _overlay.ToggleWindow(target.WindowId, target.NodeId, activate: false);
                         BeginInvoke(new Action(() =>
                         {
                             if (!IsDisposed && Visible)

@@ -197,7 +197,7 @@ internal sealed class OverlayWindowManager : IDisposable
         return items;
     }
 
-    public OverlayManagerStatus ToggleWindow(string windowId, string? nodeId = null)
+    public OverlayManagerStatus ToggleWindow(string windowId, string? nodeId = null, bool activate = true)
     {
         bool shouldClose;
         string? resolvedNodeId;
@@ -208,7 +208,7 @@ internal sealed class OverlayWindowManager : IDisposable
         }
         return shouldClose
             ? Close(windowId)
-            : Open(resolvedNodeId, windowId, activate: true);
+            : Open(resolvedNodeId, windowId, activate: activate);
     }
 
     public OverlayManagerStatus Open(
@@ -819,8 +819,7 @@ internal sealed class OverlayWindowManager : IDisposable
         public void ShowNoActivate()
         {
             ShowWindow(Handle, SwShowNoActivate);
-            if (TopMost)
-                SetWindowPos(Handle, HwndTopMost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+            SetWindowPos(Handle, TopMost ? HwndTopMost : HwndTop, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
         }
 
         public void BringToForeground()
