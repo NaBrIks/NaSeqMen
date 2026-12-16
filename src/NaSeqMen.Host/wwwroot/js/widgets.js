@@ -339,6 +339,54 @@ const NodeWidgets = {
     }
   },
 
+  _cssNumericUnits: [
+    "fr", "px", "%",
+    "em", "rem", "ch", "rch", "ex", "rex", "cap", "rcap", "ic", "ric", "lh", "rlh",
+    "vw", "vh", "vmin", "vmax", "vi", "vb",
+    "svw", "svh", "svi", "svb", "svmin", "svmax",
+    "lvw", "lvh", "lvi", "lvb", "lvmin", "lvmax",
+    "dvw", "dvh", "dvi", "dvb", "dvmin", "dvmax",
+    "cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax",
+    "cm", "mm", "Q", "in", "pc", "pt",
+  ],
+
+  _getCssUnitPattern() {
+    if (!this._cssUnitPattern) {
+      const sorted = [...this._cssNumericUnits]
+        .sort((a, b) => b.length - a.length)
+        .map((u) => u.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+      this._cssUnitPattern = sorted.join("|");
+    }
+    return this._cssUnitPattern;
+  },
+
+  _canonicalCssUnit(u) {
+    const low = String(u || "").toLowerCase();
+    return low === "q" ? "Q" : low;
+  },
+
+  _minForCssUnit(unit) {
+    const u = this._canonicalCssUnit(unit);
+    if (u === "px") return 16;
+    if (u === "%" || u.startsWith("vw") || u.startsWith("vh") || u.startsWith("vi") || u.startsWith("vb") ||
+        u.startsWith("sv") || u.startsWith("lv") || u.startsWith("dv") || u.startsWith("cq") || u === "vmin" || u === "vmax") {
+      return 1;
+    }
+    return 0.1;
+  },
+
+  _defaultNumForCssUnit(unit) {
+    const u = this._canonicalCssUnit(unit);
+    if (u === "px") return 100;
+    if (u === "%" || u.startsWith("vw") || u.startsWith("vh") || u.startsWith("vi") || u.startsWith("vb") ||
+        u.startsWith("sv") || u.startsWith("lv") || u.startsWith("dv") || u.startsWith("cq") || u === "vmin" || u === "vmax") {
+      return 25;
+    }
+    if (u === "mm") return 20;
+    if (u === "pt" || u === "pc" || u === "Q") return 12;
+    return 1;
+  },
+
   _sanitizeCssTrack(raw) {
     const s = String(raw || "").trim();
     if (!s || s.length > 36 || /[;{}<>]/.test(s)) return "1fr";
@@ -351,9 +399,10 @@ const NodeWidgets = {
     if (low === "auto" || low === "min-content" || low === "max-content") {
       return { num: null, unit: low, isCustom: false, raw: low };
     }
-    const m = /^([+-]?\d+(?:\.\d+)?)\s*(fr|px|%)$/i.exec(s);
+    const re = new RegExp(`^([+-]?\\d+(?:\\.\\d+)?)\\s*(${this._getCssUnitPattern()})$`, "i");
+    const m = re.exec(s);
     if (m) {
-      return { num: parseFloat(m[1]), unit: m[2].toLowerCase(), isCustom: false, raw: s };
+      return { num: parseFloat(m[1]), unit: this._canonicalCssUnit(m[2]), isCustom: false, raw: s };
     }
     return { num: null, unit: "custom", isCustom: true, raw: s || "1fr" };
   },
@@ -427,20 +476,54 @@ const NodeWidgets = {
 
     const sel = document.createElement("select");
     sel.className = "ov-track-unit";
-    const unitOptions = [
-      { value: "fr", label: "fr" },
-      { value: "px", label: "px" },
-      { value: "%", label: "%" },
-      { value: "auto", label: "auto" },
-      { value: "min-content", label: "min" },
-      { value: "max-content", label: "max" },
-      { value: "custom", label: t("ovgrid.unitCustom") },
+    const unitGroups = [
+      {
+        labelKey: "ovgrid.grpCommon",
+        options: [
+          { value: "fr", label: "fr" },
+          { value: "px", label: "px" },
+          { value: "%", label: "%" },
+          { value: "auto", label: "auto" },
+          { value: "min-content", label: "min" },
+          { value: "max-content", label: "max" },
+        ],
+      },
+      {
+        labelKey: "ovgrid.grpFont",
+        options: ["em", "rem", "ch", "rch", "ex", "rex", "cap", "rcap", "ic", "ric", "lh", "rlh"].map((u) => ({ value: u, label: u })),
+      },
+      {
+        labelKey: "ovgrid.grpViewport",
+        options: [
+          "vw", "vh", "vmin", "vmax", "vi", "vb",
+          "svw", "svh", "svi", "svb", "svmin", "svmax",
+          "lvw", "lvh", "lvi", "lvb", "lvmin", "lvmax",
+          "dvw", "dvh", "dvi", "dvb", "dvmin", "dvmax",
+        ].map((u) => ({ value: u, label: u })),
+      },
+      {
+        labelKey: "ovgrid.grpContainer",
+        options: ["cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax"].map((u) => ({ value: u, label: u })),
+      },
+      {
+        labelKey: "ovgrid.grpAbsolute",
+        options: ["cm", "mm", "Q", "in", "pc", "pt"].map((u) => ({ value: u, label: u })),
+      },
+      {
+        labelKey: "ovgrid.grpCustom",
+        options: [{ value: "custom", label: t("ovgrid.unitCustom") }],
+      },
     ];
-    for (const opt of unitOptions) {
-      const o = document.createElement("option");
-      o.value = opt.value;
-      o.textContent = opt.label;
-      sel.appendChild(o);
+    for (const grp of unitGroups) {
+      const og = document.createElement("optgroup");
+      og.label = t(grp.labelKey);
+      for (const opt of grp.options) {
+        const o = document.createElement("option");
+        o.value = opt.value;
+        o.textContent = opt.label;
+        og.appendChild(o);
+      }
+      sel.appendChild(og);
     }
 
     const syncSelect = (val) => {
@@ -458,26 +541,28 @@ const NodeWidgets = {
       }, 260);
     };
 
+    const unitPat = this._getCssUnitPattern();
+    const topUnitRe = new RegExp(`^([+-]?\\d+(?:\\.\\d+)?)\\s*(${unitPat})?$`, "i");
+    const innerUnitRe = new RegExp(`([+-]?\\d+(?:\\.\\d+)?)\\s*(${unitPat})`, "i");
+
     const stepNumericValue = (dir, e) => {
       const raw = String(inp.value || "").trim();
-      let m = /^([+-]?\d+(?:\.\d+)?)\s*(fr|px|%|em|rem|vw|vh)?$/i.exec(raw);
+      const m = topUnitRe.exec(raw);
       let num;
       let unit;
       if (m) {
         num = parseFloat(m[1]);
-        unit = (m[2] || "fr").toLowerCase();
-      } else if (/^\d+(\.\d+)?/.test(raw)) {
-        return false;
+        unit = m[2] ? this._canonicalCssUnit(m[2]) : "fr";
       } else if (raw === "" || raw.toLowerCase() === "auto") {
         num = 1;
         unit = "fr";
       } else {
-        // Custom CSS expression with a leading/first numeric token (e.g. minmax(80px, 1fr))
-        const inner = /([+-]?\d+(?:\.\d+)?)\s*(fr|px|%)/i.exec(raw);
+        // Custom CSS expression with a numeric+unit token (e.g. minmax(80px, 1fr), fit-content(12rem))
+        const inner = innerUnitRe.exec(raw);
         if (!inner) return false;
         const step = e.altKey ? 0.1 : (e.shiftKey ? 10 : 1);
-        const u = inner[2].toLowerCase();
-        const min = u === "px" ? 10 : (u === "%" ? 1 : 0.1);
+        const u = this._canonicalCssUnit(inner[2]);
+        const min = u === "px" ? 10 : this._minForCssUnit(u);
         const nextN = Math.max(min, Math.round((parseFloat(inner[1]) + dir * step) * 100) / 100);
         const updated = raw.slice(0, inner.index) + `${nextN}${u}` + raw.slice(inner.index + inner[0].length);
         inp.value = updated;
@@ -488,7 +573,7 @@ const NodeWidgets = {
       }
 
       const step = e.altKey ? 0.1 : (e.shiftKey ? 10 : 1);
-      const min = unit === "px" ? 16 : (unit === "%" ? 5 : 0.1);
+      const min = this._minForCssUnit(unit);
       const nextNum = Math.max(min, Math.round((num + dir * step) * 100) / 100);
       const nextVal = `${nextNum}${unit}`;
       inp.value = nextVal;
@@ -542,11 +627,12 @@ const NodeWidgets = {
         return;
       }
       const parsed = this._parseCssTrack(inp.value);
-      const fallbackNum = chosen === "px" ? 100 : (chosen === "%" ? 25 : 1);
+      const fallbackNum = this._defaultNumForCssUnit(chosen);
       let num = parsed.num != null ? parsed.num : fallbackNum;
       if (chosen === "px" && parsed.unit === "fr") num = Math.max(40, Math.round(num * 100));
       else if (chosen === "fr" && parsed.unit === "px") num = Math.max(0.5, Math.round((num / 100) * 10) / 10);
       else if (chosen === "%" && parsed.unit === "fr") num = Math.max(10, Math.min(100, Math.round(num * 25)));
+      else if (parsed.num == null) num = fallbackNum;
       const nextVal = `${num}${chosen}`;
       inp.value = nextVal;
       onCommit(nextVal);
