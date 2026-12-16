@@ -119,6 +119,49 @@
           "description": "Display unit suffix used when no dB property is present."
         }
       }
+    },
+    "controls.overlay-panel": {
+      "displayName": "Overlay Panel",
+      "description": "Composes one or more widget nodes into a reusable responsive UI panel that can float in an Always-on-Top window or open by URI.",
+      "ports": {
+        "open": {
+          "label": "Open Window",
+          "description": "Any incoming message opens or focuses this overlay window."
+        }
+      },
+      "parameters": {
+        "widgetNodeIds": {
+          "label": "Widgets",
+          "description": "Comma-separated widget node IDs combined into this panel.",
+          "placeholder": "node-id-1, node-id-2"
+        },
+        "layout": {
+          "label": "Layout",
+          "description": "Container layout direction when displaying multiple widgets.",
+          "options": {
+            "column": "Column",
+            "row": "Row",
+            "grid": "Grid"
+          }
+        },
+        "view": {
+          "label": "View Variant",
+          "description": "Default view variant for widgets that support multiple layouts.",
+          "options": {
+            "auto": "Auto",
+            "compact": "Compact",
+            "expanded": "Expanded"
+          }
+        },
+        "topMost": {
+          "label": "Always on Top",
+          "description": "Keep the floating overlay window above other desktop windows."
+        },
+        "autoPopup": {
+          "label": "Auto-popup on Ready",
+          "description": "Automatically show the window without stealing focus when a child panel reports ready/attention."
+        }
+      }
     }
   }
 }

@@ -1,5 +1,13 @@
 const NodeWidgets = {
-  create(node, desc, interactFn) {
+  _workspace: null,
+  _catalog: null,
+
+  setWorkspaceContext(workspace, catalog) {
+    this._workspace = workspace || null;
+    this._catalog = Array.isArray(catalog) ? catalog : null;
+  },
+
+  create(node, desc, interactFn, opts = {}) {
     const kind = desc?.widgetKind;
     if (!kind) return null;
 
@@ -7,6 +15,12 @@ const NodeWidgets = {
     host.className = `node-widget node-widget-${kind}`;
     host.dataset.widgetNodeId = node.id;
     host.dataset.widgetKind = kind;
+    if (opts.view === "compact" || opts.view === "expanded") {
+      host.dataset.viewOverride = opts.view;
+    }
+    host._node = node;
+    host._interactFn = interactFn;
+    host._opts = opts;
     host.addEventListener("mousedown", (e) => e.stopPropagation());
 
     if (kind === "button") {
@@ -24,7 +38,9 @@ const NodeWidgets = {
     } else if (kind === "input-probe") {
       this._buildInputProbe(host, node, interactFn);
     } else if (kind === "chat-panel") {
-      this._buildChatPanel(host, node, interactFn);
+      this._buildChatPanel(host, node, interactFn, opts);
+    } else if (kind === "overlay-panel") {
+      this._buildOverlayPanel(host, node, interactFn, opts);
     } else {
       return null;
     }
@@ -220,7 +236,106 @@ const NodeWidgets = {
     });
   },
 
-  _buildChatPanel(host, node, interactFn) {
+  _parseWidgetIds(raw) {
+    if (Array.isArray(raw)) {
+      return raw.map((x) => String(x || "").trim()).filter(Boolean);
+    }
+    return String(raw || "")
+      .split(/[,;\r\n]+/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+  },
+
+  _findWorkspaceNode(nodeId, ws) {
+    const workspace = ws || this._workspace;
+    for (const flow of workspace?.flows || []) {
+      const found = (flow.nodes || []).find((n) => n.id === nodeId);
+      if (found) return found;
+    }
+    return null;
+  },
+
+  _buildOverlayPanel(host, node, interactFn, opts = {}) {
+    const ids = this._parseWidgetIds(node.parameters?.widgetNodeIds);
+    const layout = opts.layout || node.parameters?.layout || "column";
+    const view = opts.view || node.parameters?.view || "auto";
+    const childView = view === "compact" || view === "expanded" ? view : "";
+
+    if (!opts.isOverlay) {
+      const wrap = document.createElement("div");
+      wrap.className = "ovpanel-summary";
+
+      const pills = document.createElement("div");
+      pills.className = "ovpanel-badges";
+      if (ids.length === 0) {
+        const empty = document.createElement("span");
+        empty.className = "ovpanel-empty";
+        empty.textContent = t("overlay.panelEmpty");
+        pills.appendChild(empty);
+      } else {
+        for (const cid of ids) {
+          const cn = this._findWorkspaceNode(cid, opts.workspace);
+          const badge = document.createElement("span");
+          badge.className = "ovpanel-badge";
+          badge.textContent = cn?.title || cid;
+          badge.title = cid;
+          pills.appendChild(badge);
+        }
+      }
+
+      const openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.className = "mini-btn ovpanel-open-btn";
+      openBtn.textContent = `⧉ ${t("overlay.openWindow")}`;
+      openBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        Api.openOverlay({ nodeId: node.id });
+      });
+
+      wrap.append(pills, openBtn);
+      host.appendChild(wrap);
+      return;
+    }
+
+    const grid = document.createElement("div");
+    grid.className = `ov-composite-grid layout-${layout}`;
+    host.appendChild(grid);
+
+    if (ids.length === 0) {
+      grid.innerHTML = `<div class="cpanel-empty">${t("overlay.panelEmpty")}</div>`;
+      return;
+    }
+
+    const catalog = opts.catalog || this._catalog || [];
+    const liveWidgets = opts.liveWidgets || {};
+    for (const cid of ids) {
+      const childNode = this._findWorkspaceNode(cid, opts.workspace);
+      const childDesc = childNode ? catalog.find((d) => d.typeId === childNode.typeId) : null;
+      if (!childNode || !childDesc?.widgetKind) continue;
+
+      const slot = document.createElement("section");
+      slot.className = `ov-child-slot ov-kind-${childDesc.widgetKind}`;
+      const hdr = document.createElement("div");
+      hdr.className = "ov-child-title";
+      hdr.textContent = childNode.title || childDesc.displayName || cid;
+      slot.appendChild(hdr);
+
+      const childWidget = this.create(childNode, childDesc, interactFn, {
+        isOverlay: true,
+        isCompositeChild: true,
+        view: childView,
+      });
+      if (childWidget) {
+        slot.appendChild(childWidget);
+        grid.appendChild(slot);
+        if (liveWidgets[cid]) {
+          this._applyStateToHost(childWidget, cid, liveWidgets[cid]);
+        }
+      }
+    }
+  },
+
+  _buildChatPanel(host, node, interactFn, opts = {}) {
     host._interactFn = interactFn;
     host.innerHTML = `
       <div class="cpanel-head">
@@ -235,16 +350,20 @@ const NodeWidgets = {
       <div class="cpanel-list"><div class="cpanel-empty">${t("cpanel.waiting")}</div></div>
     `;
     const popBtn = host.querySelector(".cpanel-popout-btn");
-    if (window.location.pathname.startsWith("/overlay/")) {
+    if (opts.isOverlay || window.location.pathname.startsWith("/overlay/")) {
       popBtn.style.display = "none";
     } else {
       popBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        Api.openOverlay(node.id);
+        Api.openOverlay({ nodeId: node.id });
       });
     }
     host.querySelector(".cpanel-mode-btn").addEventListener("click", (e) => {
       e.stopPropagation();
+      if (typeof opts.onToggleView === "function") {
+        opts.onToggleView(host);
+        return;
+      }
       interactFn(node.id, "toggleMode");
     });
     host.querySelector(".cpanel-refresh").addEventListener("click", (e) => {
@@ -256,9 +375,36 @@ const NodeWidgets = {
     listEl.addEventListener("mousedown", (e) => e.stopPropagation());
   },
 
+  setViewOverride(rootEl, view) {
+    const normalized = view === "compact" || view === "expanded" ? view : "";
+    const targets = [];
+    if (rootEl?.dataset?.widgetKind === "chat-panel") {
+      targets.push(rootEl);
+    }
+    if (rootEl?.querySelectorAll) {
+      rootEl.querySelectorAll('[data-widget-kind="chat-panel"]').forEach((el) => targets.push(el));
+    }
+    for (const el of targets) {
+      if (normalized) el.dataset.viewOverride = normalized;
+      else delete el.dataset.viewOverride;
+      if (el._lastState && el.dataset.widgetNodeId) {
+        this._applyChatPanelState(el, el.dataset.widgetNodeId, el._lastState);
+      }
+    }
+  },
+
   applyState(nodeId, state) {
-    const host = document.querySelector(`[data-widget-node-id="${nodeId}"]`);
+    if (!nodeId || !state) return;
+    const escaped = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(nodeId) : nodeId;
+    const hosts = document.querySelectorAll(`[data-widget-node-id="${escaped}"]`);
+    for (const host of hosts) {
+      this._applyStateToHost(host, nodeId, state);
+    }
+  },
+
+  _applyStateToHost(host, nodeId, state) {
     if (!host || !state) return;
+    host._lastState = state;
     const kind = host.dataset.widgetKind;
 
     if (kind === "button") {
@@ -464,10 +610,46 @@ const NodeWidgets = {
       }
     } else if (kind === "chat-panel") {
       this._applyChatPanelState(host, nodeId, state);
+    } else if (kind === "overlay-panel") {
+      this._applyOverlayPanelState(host, nodeId, state);
+    }
+  },
+
+  _applyOverlayPanelState(host, nodeId, state) {
+    const opts = host._opts || {};
+    if (host._node) {
+      host._node.parameters = {
+        ...(host._node.parameters || {}),
+        widgetNodeIds: Array.isArray(state.widgetNodeIds) ? state.widgetNodeIds.join(", ") : (host._node.parameters?.widgetNodeIds || ""),
+        layout: state.layout || host._node.parameters?.layout || "column",
+        view: state.view || host._node.parameters?.view || "auto",
+      };
+    }
+    if (!opts.isOverlay) {
+      const pills = host.querySelector(".ovpanel-badges");
+      if (pills && Array.isArray(state.widgetNodeIds)) {
+        pills.innerHTML = "";
+        if (state.widgetNodeIds.length === 0) {
+          const empty = document.createElement("span");
+          empty.className = "ovpanel-empty";
+          empty.textContent = t("overlay.panelEmpty");
+          pills.appendChild(empty);
+        } else {
+          for (const cid of state.widgetNodeIds) {
+            const cn = this._findWorkspaceNode(cid, opts.workspace);
+            const badge = document.createElement("span");
+            badge.className = "ovpanel-badge";
+            badge.textContent = cn?.title || cid;
+            badge.title = cid;
+            pills.appendChild(badge);
+          }
+        }
+      }
     }
   },
 
   _applyChatPanelState(host, nodeId, state) {
+    host._lastState = state;
     const srcEl = host.querySelector(".cpanel-sources");
     const modeBtn = host.querySelector(".cpanel-mode-btn");
     const sumEl = host.querySelector(".cpanel-summary");
@@ -475,7 +657,8 @@ const NodeWidgets = {
     const interactFn = host._interactFn;
     const online = new Set(state.onlineSources || []);
     const activeFilter = state.filter || "all";
-    const expanded = Boolean(state.expanded);
+    const viewOverride = host.dataset.viewOverride || "";
+    const expanded = viewOverride === "compact" ? false : (viewOverride === "expanded" ? true : Boolean(state.expanded));
     const bySource = state.counts?.bySource || {};
 
     if (modeBtn) {

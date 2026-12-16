@@ -2893,3 +2893,150 @@ html, body, #app {
   flex: 1 1 auto;
   max-height: none;
 }
+
+/* Composite Overlay Panel & Container Responsiveness */
+.overlay-content .node-widget {
+  container-type: inline-size;
+  width: 100%;
+}
+
+.ovpanel-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ovpanel-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ovpanel-badge {
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(2, 132, 199, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #bae6fd;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ovpanel-empty {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.ovpanel-open-btn {
+  align-self: flex-start;
+}
+
+.overlay-content .node-widget-overlay-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ov-composite-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.ov-composite-grid.layout-column {
+  flex-direction: column;
+}
+
+.ov-composite-grid.layout-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+
+.ov-composite-grid.layout-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  align-content: start;
+}
+
+.ov-child-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  border: 1px solid #2b313d;
+  background: #171b23;
+  min-width: 140px;
+  flex: 1 1 auto;
+  container-type: inline-size;
+}
+
+.ov-composite-grid.layout-column .ov-child-slot {
+  flex: 0 0 auto;
+}
+
+.ov-composite-grid.layout-column .ov-child-slot.ov-kind-chat-panel {
+  flex: 1 1 220px;
+  min-height: 160px;
+}
+
+.ov-child-title {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ov-child-slot .node-widget {
+  width: 100%;
+}
+
+.ov-child-slot .node-widget-chat-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+@container (max-width: 260px) {
+  .cpanel-row-proj,
+  .cpanel-row-model {
+    display: none;
+  }
+  .vslider-row {
+    gap: 5px;
+  }
+}
+
+.insp-widget-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+  padding: 6px;
+  margin-bottom: 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-input);
+}
+
+.insp-widget-opt {
+  font-size: 11.5px;
+  gap: 6px;
+}
+
+.insp-widget-opt-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

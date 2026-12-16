@@ -73,17 +73,24 @@ const Api = {
     return res.json();
   },
 
-  async openOverlay(nodeId = null, topMost = null, autoPopup = null) {
+  async openOverlay(arg = null, topMost = null, autoPopup = null) {
+    const payload = (arg && typeof arg === "object")
+      ? arg
+      : { nodeId: arg, topMost, autoPopup };
     const res = await fetch("/api/overlay/open", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nodeId, topMost, autoPopup }),
+      body: JSON.stringify(payload),
     });
     return res.ok ? res.json() : null;
   },
 
-  async closeOverlay() {
-    const res = await fetch("/api/overlay/close", { method: "POST" });
+  async closeOverlay(windowId = null) {
+    const res = await fetch("/api/overlay/close", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(windowId ? { windowId } : {}),
+    });
     return res.ok ? res.json() : null;
   },
 

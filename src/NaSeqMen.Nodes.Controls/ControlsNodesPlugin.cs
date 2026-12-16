@@ -12,5 +12,6 @@ public sealed class ControlsNodesPlugin : INodePlugin
         yield return () => new VirtualButtonNode();
         yield return () => new VirtualSliderNode();
         yield return () => new VuMeterNode();
+        yield return () => new OverlayPanelNode();
     }
 }

@@ -237,21 +237,44 @@ app.MapGet("/overlay/{nodeId}", (string nodeId) =>
 });
 
 app.MapGet("/api/overlay/status", () =>
-    Results.Ok(tray?.Overlay?.GetStatus() ?? new OverlayStatus(false, null, true, true)));
+    Results.Ok(tray?.Overlay?.GetStatus() ?? new OverlayManagerStatus(false, null, true, true, [])));
 
 app.MapPost("/api/overlay/open", (OverlayOpenRequest? body) =>
 {
     if (tray?.Overlay is null)
         return Results.BadRequest(new { ok = false, error = "tray_disabled" });
-    var st = tray.Overlay.Open(body?.NodeId, body?.TopMost, body?.AutoPopup, activate: true);
+    var st = tray.Overlay.Open(
+        body?.NodeId,
+        body?.WindowId,
+        body?.View,
+        body?.Layout,
+        body?.TopMost,
+        body?.AutoPopup,
+        activate: true,
+        skipReload: body?.SkipReload ?? false);
     return Results.Ok(st);
 });
 
-app.MapPost("/api/overlay/close", () =>
+app.MapPost("/api/overlay/close", async (HttpRequest req, string? windowId, CancellationToken ct) =>
 {
     if (tray?.Overlay is null)
-        return Results.Ok(new OverlayStatus(false, null, true, true));
-    return Results.Ok(tray.Overlay.Close());
+        return Results.Ok(new OverlayManagerStatus(false, null, true, true, []));
+
+    var targetWindowId = windowId;
+    if (string.IsNullOrWhiteSpace(targetWindowId) && req.HasJsonContentType() && (req.ContentLength is null || req.ContentLength > 0))
+    {
+        try
+        {
+            var body = await JsonSerializer.DeserializeAsync<OverlayCloseRequest>(req.Body, cancellationToken: ct);
+            targetWindowId = body?.WindowId;
+        }
+        catch
+        {
+            // Ignore empty/malformed optional body
+        }
+    }
+
+    return Results.Ok(tray.Overlay.Close(targetWindowId));
 });
 
 app.MapPost("/api/nodes/{nodeId}/interact", async (string nodeId, InteractRequest body, FlowEngine eng, CancellationToken ct) =>
@@ -346,4 +369,12 @@ await app.RunAsync();
 public sealed record TriggerRequest(object? Payload);
 public sealed record InteractRequest(string Action, JsonElement? Data = null);
 public sealed record UpdateNodeParametersRequest(Dictionary<string, JsonElement?>? Parameters = null, bool ResetToDefaults = false);
-public sealed record OverlayOpenRequest(string? NodeId = null, bool? TopMost = null, bool? AutoPopup = null);
+public sealed record OverlayOpenRequest(
+    string? NodeId = null,
+    string? WindowId = null,
+    string? View = null,
+    string? Layout = null,
+    bool? TopMost = null,
+    bool? AutoPopup = null,
+    bool SkipReload = false);
+public sealed record OverlayCloseRequest(string? WindowId = null);

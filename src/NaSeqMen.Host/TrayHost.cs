@@ -55,8 +55,9 @@ internal sealed class TrayHost : IDisposable
         openItem.Font = new Font(openItem.Font, FontStyle.Bold);
         openItem.Click += (_, _) => OpenEditor();
 
-        var overlayItem = new ToolStripMenuItem("Floating Chat Overlay");
-        overlayItem.Click += (_, _) => _overlay?.Open(activate: true);
+        var overlaysMenu = new ToolStripMenuItem("Overlays");
+        overlaysMenu.DropDownItems.Add(new ToolStripMenuItem("(empty)") { Enabled = false });
+        overlaysMenu.DropDownOpening += (_, _) => PopulateOverlaysMenu(overlaysMenu);
 
         _pauseItem = new ToolStripMenuItem("Pause Engine");
         _pauseItem.Click += (_, _) =>
@@ -72,7 +73,7 @@ internal sealed class TrayHost : IDisposable
         exitItem.Click += (_, _) => _requestExit();
 
         menu.Items.Add(openItem);
-        menu.Items.Add(overlayItem);
+        menu.Items.Add(overlaysMenu);
         menu.Items.Add(_pauseItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(exitItem);
@@ -104,6 +105,37 @@ internal sealed class TrayHost : IDisposable
         _notifyIcon.Dispose();
         _activeIcon.Dispose();
         _pausedIcon.Dispose();
+    }
+
+    private void PopulateOverlaysMenu(ToolStripMenuItem menu)
+    {
+        menu.DropDownItems.Clear();
+        if (_overlay is null)
+            return;
+
+        var targets = _overlay.ListTrayTargets();
+        if (targets.Count == 0)
+        {
+            menu.DropDownItems.Add(new ToolStripMenuItem("No overlay panels found") { Enabled = false });
+            return;
+        }
+
+        var anyOpen = false;
+        foreach (var t in targets)
+        {
+            if (t.IsOpen) anyOpen = true;
+            var item = new ToolStripMenuItem(t.Title) { Checked = t.IsOpen };
+            item.Click += (_, _) => _overlay.ToggleWindow(t.WindowId, t.NodeId);
+            menu.DropDownItems.Add(item);
+        }
+
+        if (anyOpen)
+        {
+            menu.DropDownItems.Add(new ToolStripSeparator());
+            var hideAll = new ToolStripMenuItem("Hide All Overlays");
+            hideAll.Click += (_, _) => _overlay.Close();
+            menu.DropDownItems.Add(hideAll);
+        }
     }
 
     private void OnEnginePausedChanged(bool paused)

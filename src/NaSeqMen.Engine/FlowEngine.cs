@@ -447,6 +447,9 @@ public sealed class FlowEngine : IAsyncDisposable
         });
     }
 
+    public void PublishHostEvent(string kind, object? data)
+        => Broadcast(new EngineStreamEvent { Kind = kind, Data = data });
+
     private void Broadcast(EngineStreamEvent evt)
     {
         foreach (var ch in _subscribers.Values)

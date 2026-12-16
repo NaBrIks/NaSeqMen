@@ -57,6 +57,7 @@ async function init() {
   if (!workspace.flows || workspace.flows.length === 0) {
     workspace.flows = [{ id: "flow-1", name: "Flow 1", enabled: true, nodes: [], edges: [] }];
   }
+  NodeWidgets.setWorkspaceContext(workspace, catalog);
   selectFlow(workspace.flows[0].id);
   setDirty(false);
 
@@ -107,6 +108,7 @@ function getActiveFlow() {
 
 function selectFlow(flowId) {
   activeFlowId = flowId;
+  NodeWidgets.setWorkspaceContext(workspace, catalog);
   debugPanel.setFlow(flowId);
   renderFlowTabs();
   canvas.setFlow(getActiveFlow());
@@ -630,6 +632,19 @@ function showNodeContextMenu(clientX, clientY, node) {
   const items = [];
   if (desc?.supportsManualTrigger) {
     items.push({ label: `▶ ${t("ctx.trigger")}`, action: () => handleTriggerNode(node.id) });
+  }
+  if (desc?.widgetKind && desc.widgetKind !== "markdown") {
+    items.push({ label: `⧉ ${t("ctx.openOverlay")}`, action: () => Api.openOverlay({ nodeId: node.id }) });
+    if (desc.widgetKind === "chat-panel") {
+      items.push({
+        label: `⧉ ${t("ctx.openOverlayCompact")}`,
+        action: () => Api.openOverlay({ nodeId: node.id, windowId: `${node.id}:compact`, view: "compact" }),
+      });
+      items.push({
+        label: `⧉ ${t("ctx.openOverlayExpanded")}`,
+        action: () => Api.openOverlay({ nodeId: node.id, windowId: `${node.id}:expanded`, view: "expanded" }),
+      });
+    }
   }
   items.push({ label: `? ${t("ctx.help")}`, action: () => HelpPanel.showNode(node.typeId, true) });
   items.push(

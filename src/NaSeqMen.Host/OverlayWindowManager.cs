@@ -5,22 +5,64 @@ using System.Text.Json;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using NaSeqMen.Core.Graph;
 using NaSeqMen.Engine;
 
 namespace NaSeqMen.Host;
 
-internal sealed record OverlayStatus(bool Open, string? NodeId, bool TopMost, bool AutoPopup);
+internal sealed record OverlayWindowStatus(
+    string WindowId,
+    bool Open,
+    string NodeId,
+    string View,
+    string Layout,
+    bool TopMost,
+    bool AutoPopup,
+    string Title);
+
+internal sealed record OverlayManagerStatus(
+    bool Open,
+    string? NodeId,
+    bool TopMost,
+    bool AutoPopup,
+    IReadOnlyList<OverlayWindowStatus> Windows);
+
+internal sealed record OverlayTrayTarget(
+    string WindowId,
+    string NodeId,
+    string Title,
+    bool IsOpen);
 
 internal sealed class OverlayWindowManager : IDisposable
 {
-    private sealed record OverlaySettings(
-        string? NodeId = null,
+    private sealed record OverlayWindowSettings(
+        string WindowId,
+        string NodeId,
+        string View = "",
+        string Layout = "",
         bool TopMost = true,
         bool AutoPopup = true,
         int Left = -1,
         int Top = -1,
         int Width = 640,
         int Height = 380);
+
+    private sealed record OverlayStoreFile(
+        int Version = 2,
+        string? LastWindowId = null,
+        Dictionary<string, OverlayWindowSettings>? Windows = null);
+
+    private sealed class OverlayWindowInstance
+    {
+        public required string WindowId { get; init; }
+        public required OverlayWindowSettings Settings { get; set; }
+        public OverlayForm? Form { get; set; }
+        public WebView2? WebView { get; set; }
+        public bool WebViewReady { get; set; }
+        public string? LoadedUrl { get; set; }
+        public int LastPendingCount;
+        public long LastOpenRequestSeq;
+    }
 
     private readonly string _editorUrl;
     private readonly FlowEngine _engine;
@@ -29,16 +71,12 @@ internal sealed class OverlayWindowManager : IDisposable
     private readonly string _webViewDataDir;
     private readonly object _stateLock = new();
     private readonly CancellationTokenSource _watchCts = new();
+    private readonly Dictionary<string, OverlayWindowInstance> _windows = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _lastOpenRequestByNode = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _lastPendingByNode = new(StringComparer.Ordinal);
 
-    private OverlayForm? _form;
-    private WebView2? _webView;
+    private string? _lastWindowId;
     private Task<CoreWebView2Environment>? _envTask;
-    private bool _webViewReady;
-    private string? _loadedNodeId;
-    private string? _nodeId;
-    private bool _topMost = true;
-    private bool _autoPopup = true;
-    private int _lastPendingCount;
     private Task? _watchTask;
 
     public OverlayWindowManager(string editorUrl, FlowEngine engine, SynchronizationContext uiSync)
@@ -56,44 +94,231 @@ internal sealed class OverlayWindowManager : IDisposable
         _watchTask = Task.Run(() => WatchEngineEventsAsync(_watchCts.Token));
     }
 
-    public string? DefaultNodeId =>
-        _nodeId ?? FindDefaultOverlayNodeId();
-
-    public OverlayStatus GetStatus()
+    public string? DefaultNodeId
     {
-        lock (_stateLock)
+        get
         {
-            var isOpen = _form is { IsDisposed: false, Visible: true };
-            return new OverlayStatus(isOpen, _nodeId ?? FindDefaultOverlayNodeId(), _topMost, _autoPopup);
+            lock (_stateLock)
+            {
+                if (!string.IsNullOrWhiteSpace(_lastWindowId) && _windows.TryGetValue(_lastWindowId, out var inst))
+                    return inst.Settings.NodeId;
+            }
+            return FindDefaultOverlayNodeId();
         }
     }
 
-    public OverlayStatus Open(string? nodeId = null, bool? topMost = null, bool? autoPopup = null, bool activate = true)
+    public OverlayManagerStatus GetStatus()
     {
-        var resolvedNodeId = string.IsNullOrWhiteSpace(nodeId) ? (_nodeId ?? FindDefaultOverlayNodeId()) : nodeId.Trim();
+        OverlayManagerStatus status;
+        lock (_stateLock)
+        {
+            var list = new List<OverlayWindowStatus>(_windows.Count);
+            foreach (var inst in _windows.Values)
+            {
+                var isOpen = inst.Form is { IsDisposed: false, Visible: true };
+                var title = ResolveNodeTitle(inst.Settings.NodeId) ?? inst.Settings.NodeId;
+                list.Add(new OverlayWindowStatus(
+                    inst.WindowId,
+                    isOpen,
+                    inst.Settings.NodeId,
+                    inst.Settings.View,
+                    inst.Settings.Layout,
+                    inst.Settings.TopMost,
+                    inst.Settings.AutoPopup,
+                    title));
+            }
+
+            var primary = list.FirstOrDefault(w => w.Open)
+                ?? (!string.IsNullOrWhiteSpace(_lastWindowId) ? list.FirstOrDefault(w => w.WindowId == _lastWindowId) : null)
+                ?? list.FirstOrDefault();
+
+            status = new OverlayManagerStatus(
+                list.Any(w => w.Open),
+                primary?.NodeId ?? FindDefaultOverlayNodeId(),
+                primary?.TopMost ?? true,
+                primary?.AutoPopup ?? true,
+                list);
+        }
+        return status;
+    }
+
+    public IReadOnlyList<OverlayTrayTarget> ListTrayTargets()
+    {
+        var items = new List<OverlayTrayTarget>();
+        var seenWindowIds = new HashSet<string>(StringComparer.Ordinal);
+
+        lock (_stateLock)
+        {
+            foreach (var flow in _engine.CurrentWorkspace.Flows)
+            {
+                foreach (var node in flow.Nodes)
+                {
+                    if (!node.Enabled || (node.TypeId != "controls.overlay-panel" && node.TypeId != "desktop.chat-panel"))
+                        continue;
+
+                    var wid = node.Id;
+                    var isOpen = _windows.TryGetValue(wid, out var inst) && inst.Form is { IsDisposed: false, Visible: true };
+                    var title = string.IsNullOrWhiteSpace(node.Title) ? node.Id : node.Title;
+                    items.Add(new OverlayTrayTarget(wid, node.Id, title, isOpen));
+                    seenWindowIds.Add(wid);
+                }
+            }
+
+            foreach (var inst in _windows.Values)
+            {
+                if (!seenWindowIds.Add(inst.WindowId))
+                    continue;
+                var isOpen = inst.Form is { IsDisposed: false, Visible: true };
+                var baseTitle = ResolveNodeTitle(inst.Settings.NodeId) ?? inst.Settings.NodeId;
+                var suffix = string.IsNullOrWhiteSpace(inst.Settings.View) ? "" : $" ({inst.Settings.View})";
+                items.Add(new OverlayTrayTarget(inst.WindowId, inst.Settings.NodeId, baseTitle + suffix, isOpen));
+            }
+        }
+
+        return items;
+    }
+
+    public OverlayManagerStatus ToggleWindow(string windowId, string? nodeId = null)
+    {
+        bool shouldClose;
+        string? resolvedNodeId;
+        lock (_stateLock)
+        {
+            shouldClose = _windows.TryGetValue(windowId, out var inst) && inst.Form is { IsDisposed: false, Visible: true };
+            resolvedNodeId = nodeId ?? inst?.Settings.NodeId;
+        }
+        return shouldClose
+            ? Close(windowId)
+            : Open(resolvedNodeId, windowId, activate: true);
+    }
+
+    public OverlayManagerStatus Open(
+        string? nodeId = null,
+        string? windowId = null,
+        string? view = null,
+        string? layout = null,
+        bool? topMost = null,
+        bool? autoPopup = null,
+        bool activate = true,
+        bool skipReload = false)
+    {
+        var fallbackNodeId = DefaultNodeId;
+        var resolvedNodeId = string.IsNullOrWhiteSpace(nodeId) ? fallbackNodeId : nodeId.Trim();
         if (string.IsNullOrWhiteSpace(resolvedNodeId))
             return GetStatus();
 
+        var resolvedWindowId = string.IsNullOrWhiteSpace(windowId) ? resolvedNodeId : windowId.Trim();
+
+        OverlayWindowSettings updatedSettings;
         lock (_stateLock)
         {
-            _nodeId = resolvedNodeId;
-            if (topMost.HasValue) _topMost = topMost.Value;
-            if (autoPopup.HasValue) _autoPopup = autoPopup.Value;
-        }
-        SaveSettings();
+            var nodeConfig = FindNodeConfig(resolvedNodeId);
+            if (!_windows.TryGetValue(resolvedWindowId, out var inst))
+            {
+                var defaultTopMost = GetBoolParam(nodeConfig, "topMost", true);
+                var defaultAutoPopup = GetBoolParam(nodeConfig, "autoPopup", nodeConfig?.TypeId == "desktop.chat-panel");
+                var defaultView = NormalizeView(view ?? GetStringParam(nodeConfig, "view") ?? "");
+                var defaultLayout = NormalizeLayout(layout ?? GetStringParam(nodeConfig, "layout") ?? "");
 
-        _uiSync.Post(_ => ShowOnUiThread(resolvedNodeId, activate), null);
-        return new OverlayStatus(true, resolvedNodeId, _topMost, _autoPopup);
+                inst = new OverlayWindowInstance
+                {
+                    WindowId = resolvedWindowId,
+                    Settings = new OverlayWindowSettings(
+                        resolvedWindowId,
+                        resolvedNodeId,
+                        defaultView,
+                        defaultLayout,
+                        topMost ?? defaultTopMost,
+                        autoPopup ?? defaultAutoPopup),
+                };
+                _windows[resolvedWindowId] = inst;
+            }
+            else
+            {
+                var s = inst.Settings;
+                inst.Settings = s with
+                {
+                    NodeId = resolvedNodeId,
+                    View = view is not null ? NormalizeView(view) : s.View,
+                    Layout = layout is not null ? NormalizeLayout(layout) : s.Layout,
+                    TopMost = topMost ?? s.TopMost,
+                    AutoPopup = autoPopup ?? s.AutoPopup,
+                };
+            }
+
+            updatedSettings = inst.Settings;
+            _lastWindowId = resolvedWindowId;
+        }
+
+        SaveSettings();
+        _uiSync.Post(_ => ShowOnUiThread(resolvedWindowId, updatedSettings, activate, skipReload), null);
+
+        var status = BuildProjectedOpenStatus(resolvedWindowId);
+        _engine.PublishHostEvent("overlay.status", status);
+        return status;
     }
 
-    public OverlayStatus Close()
+    public OverlayManagerStatus Close(string? windowId = null)
     {
+        var targetId = string.IsNullOrWhiteSpace(windowId) ? null : windowId.Trim();
+
         _uiSync.Post(_ =>
         {
-            if (_form is { IsDisposed: false, Visible: true })
-                _form.Hide();
+            List<OverlayForm> forms = [];
+            lock (_stateLock)
+            {
+                if (targetId is not null)
+                {
+                    if (_windows.TryGetValue(targetId, out var inst) && inst.Form is { IsDisposed: false, Visible: true })
+                        forms.Add(inst.Form);
+                }
+                else
+                {
+                    foreach (var inst in _windows.Values)
+                    {
+                        if (inst.Form is { IsDisposed: false, Visible: true })
+                            forms.Add(inst.Form);
+                    }
+                }
+            }
+
+            foreach (var form in forms)
+                form.Hide();
         }, null);
-        return GetStatus() with { Open = false };
+
+        OverlayManagerStatus status;
+        lock (_stateLock)
+        {
+            var baseStatus = GetStatus();
+            var updatedList = baseStatus.Windows
+                .Select(w => targetId is null || w.WindowId == targetId ? w with { Open = false } : w)
+                .ToList();
+            status = baseStatus with
+            {
+                Open = updatedList.Any(w => w.Open),
+                Windows = updatedList,
+            };
+        }
+
+        _engine.PublishHostEvent("overlay.status", status);
+        return status;
+    }
+
+    private OverlayManagerStatus BuildProjectedOpenStatus(string openedWindowId)
+    {
+        var baseStatus = GetStatus();
+        var updatedList = baseStatus.Windows
+            .Select(w => w.WindowId == openedWindowId ? w with { Open = true } : w)
+            .ToList();
+        var opened = updatedList.FirstOrDefault(w => w.WindowId == openedWindowId);
+        return baseStatus with
+        {
+            Open = updatedList.Any(w => w.Open),
+            NodeId = opened?.NodeId ?? baseStatus.NodeId,
+            TopMost = opened?.TopMost ?? baseStatus.TopMost,
+            AutoPopup = opened?.AutoPopup ?? baseStatus.AutoPopup,
+            Windows = updatedList,
+        };
     }
 
     private string? FindDefaultOverlayNodeId()
@@ -104,66 +329,147 @@ internal sealed class OverlayWindowManager : IDisposable
             if (panel is not null)
                 return panel.Id;
         }
+        foreach (var flow in _engine.CurrentWorkspace.Flows)
+        {
+            var overlay = flow.Nodes.FirstOrDefault(n => n.Enabled && n.TypeId == "controls.overlay-panel");
+            if (overlay is not null)
+                return overlay.Id;
+        }
         return null;
     }
 
-    private void ShowOnUiThread(string nodeId, bool activate)
+    private NodeInstance? FindNodeConfig(string nodeId)
     {
-        EnsureFormCreated();
-        if (_form is null || _form.IsDisposed)
+        foreach (var flow in _engine.CurrentWorkspace.Flows)
+        {
+            var found = flow.Nodes.FirstOrDefault(n => n.Id == nodeId);
+            if (found is not null)
+                return found;
+        }
+        return null;
+    }
+
+    private string? ResolveNodeTitle(string nodeId)
+    {
+        var node = FindNodeConfig(nodeId);
+        return string.IsNullOrWhiteSpace(node?.Title) ? null : node.Title;
+    }
+
+    private static string NormalizeView(string? view)
+    {
+        var v = (view ?? "").Trim().ToLowerInvariant();
+        return v is "compact" or "expanded" ? v : "";
+    }
+
+    private static string NormalizeLayout(string? layout)
+    {
+        var l = (layout ?? "").Trim().ToLowerInvariant();
+        return l is "column" or "row" or "grid" ? l : "";
+    }
+
+    private static bool GetBoolParam(NodeInstance? node, string key, bool fallback)
+    {
+        if (node?.Parameters is null || !node.Parameters.TryGetValue(key, out var je))
+            return fallback;
+        if (je.ValueKind == JsonValueKind.True) return true;
+        if (je.ValueKind == JsonValueKind.False) return false;
+        if (je.ValueKind == JsonValueKind.String && bool.TryParse(je.GetString(), out var b)) return b;
+        return fallback;
+    }
+
+    private static string? GetStringParam(NodeInstance? node, string key)
+    {
+        if (node?.Parameters is null || !node.Parameters.TryGetValue(key, out var je))
+            return null;
+        return je.ValueKind == JsonValueKind.String ? je.GetString() : je.ToString();
+    }
+
+    private string BuildTargetUrl(OverlayWindowSettings settings)
+    {
+        var query = new List<string> { $"windowId={Uri.EscapeDataString(settings.WindowId)}" };
+        if (!string.IsNullOrWhiteSpace(settings.View))
+            query.Add($"view={Uri.EscapeDataString(settings.View)}");
+        if (!string.IsNullOrWhiteSpace(settings.Layout))
+            query.Add($"layout={Uri.EscapeDataString(settings.Layout)}");
+        return $"{_editorUrl}/overlay/{Uri.EscapeDataString(settings.NodeId)}?{string.Join("&", query)}";
+    }
+
+    private void ShowOnUiThread(string windowId, OverlayWindowSettings settings, bool activate, bool skipReload)
+    {
+        OverlayWindowInstance? inst;
+        int cascadeIndex;
+        lock (_stateLock)
+        {
+            if (!_windows.TryGetValue(windowId, out inst))
+                return;
+            cascadeIndex = _windows.Keys.ToList().IndexOf(windowId);
+        }
+
+        EnsureFormCreated(inst, Math.Max(0, cascadeIndex));
+        if (inst.Form is null || inst.Form.IsDisposed)
             return;
 
-        _form.TopMost = _topMost;
+        inst.Form.TopMost = settings.TopMost;
+        var title = ResolveNodeTitle(settings.NodeId) ?? settings.NodeId;
+        inst.Form.Text = string.IsNullOrWhiteSpace(settings.View)
+            ? $"{title} — NaSeqMen Overlay"
+            : $"{title} ({settings.View}) — NaSeqMen Overlay";
 
-        var targetUrl = $"{_editorUrl}/overlay/{Uri.EscapeDataString(nodeId)}";
-        if (_webViewReady && _webView?.CoreWebView2 is not null)
+        var targetUrl = BuildTargetUrl(settings);
+        if (inst.WebViewReady && inst.WebView?.CoreWebView2 is not null)
         {
-            if (!string.Equals(_loadedNodeId, nodeId, StringComparison.Ordinal))
+            if (!string.Equals(inst.LoadedUrl, targetUrl, StringComparison.Ordinal))
             {
-                _loadedNodeId = nodeId;
-                _webView.CoreWebView2.Navigate(targetUrl);
+                inst.LoadedUrl = targetUrl;
+                if (!skipReload)
+                    inst.WebView.CoreWebView2.Navigate(targetUrl);
             }
         }
-        else if (_webView is not null)
+        else if (inst.WebView is not null)
         {
-            _ = InitializeWebViewAsync(_webView, nodeId, targetUrl);
+            _ = InitializeWebViewAsync(inst, targetUrl);
         }
 
-        if (!_form.Visible)
+        if (!inst.Form.Visible)
         {
             if (activate)
-                _form.Show();
+                inst.Form.Show();
             else
-                _form.ShowNoActivate();
+                inst.Form.ShowNoActivate();
         }
         else if (activate)
         {
-            _form.Activate();
+            inst.Form.Activate();
         }
     }
 
-    private void EnsureFormCreated()
+    private void EnsureFormCreated(OverlayWindowInstance inst, int cascadeIndex)
     {
-        if (_form is { IsDisposed: false })
+        if (inst.Form is { IsDisposed: false })
             return;
 
-        var saved = ReadSettingsFile();
+        var saved = inst.Settings;
         var form = new OverlayForm
         {
             Text = "NaSeqMen Overlay",
             FormBorderStyle = FormBorderStyle.SizableToolWindow,
             ShowInTaskbar = false,
-            TopMost = _topMost,
+            TopMost = saved.TopMost,
             AutoScaleMode = AutoScaleMode.Dpi,
             StartPosition = FormStartPosition.Manual,
             BackColor = Color.FromArgb(18, 21, 27),
-            MinimumSize = new Size(340, 220),
-            Size = new Size(Math.Clamp(saved.Width, 340, 1600), Math.Clamp(saved.Height, 220, 1200)),
+            MinimumSize = new Size(280, 140),
+            Size = new Size(Math.Clamp(saved.Width, 280, 1800), Math.Clamp(saved.Height, 140, 1400)),
         };
 
         var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
-        var x = saved.Left >= wa.Left && saved.Left < wa.Right - 80 ? saved.Left : Math.Max(wa.Left, wa.Right - form.Width - 20);
-        var y = saved.Top >= wa.Top && saved.Top < wa.Bottom - 80 ? saved.Top : Math.Max(wa.Top, wa.Bottom - form.Height - 20);
+        var offset = (cascadeIndex * 36) % 240;
+        var x = saved.Left >= wa.Left && saved.Left < wa.Right - 80
+            ? saved.Left
+            : Math.Max(wa.Left, wa.Right - form.Width - 20 - offset);
+        var y = saved.Top >= wa.Top && saved.Top < wa.Bottom - 80
+            ? saved.Top
+            : Math.Max(wa.Top, wa.Bottom - form.Height - 20 - offset);
         form.Location = new Point(x, y);
 
         var webView = new WebView2
@@ -189,17 +495,22 @@ internal sealed class OverlayWindowManager : IDisposable
             {
                 e.Cancel = true;
                 form.Hide();
+                _engine.PublishHostEvent("overlay.status", GetStatus());
             }
         };
-        form.Move += (_, _) => SaveBoundsIfReady(form);
-        form.ResizeEnd += (_, _) => SaveBoundsIfReady(form);
+        form.Move += (_, _) => SaveBoundsIfReady(inst, form);
+        form.ResizeEnd += (_, _) => SaveBoundsIfReady(inst, form);
 
-        _form = form;
-        _webView = webView;
+        inst.Form = form;
+        inst.WebView = webView;
     }
 
-    private async Task InitializeWebViewAsync(WebView2 webView, string nodeId, string url)
+    private async Task InitializeWebViewAsync(OverlayWindowInstance inst, string url)
     {
+        var webView = inst.WebView;
+        if (webView is null || webView.IsDisposed)
+            return;
+
         try
         {
             Directory.CreateDirectory(_webViewDataDir);
@@ -211,8 +522,8 @@ internal sealed class OverlayWindowManager : IDisposable
 
             webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
             webView.CoreWebView2.Settings.AreDevToolsEnabled = true;
-            _webViewReady = true;
-            _loadedNodeId = nodeId;
+            inst.WebViewReady = true;
+            inst.LoadedUrl = url;
             webView.CoreWebView2.Navigate(url);
         }
         catch
@@ -231,33 +542,74 @@ internal sealed class OverlayWindowManager : IDisposable
                 if (evt.Kind != "node.widget" || evt.Data is null)
                     continue;
 
-                string? targetId;
-                bool autoPopup;
-                lock (_stateLock)
-                {
-                    targetId = _nodeId ?? FindDefaultOverlayNodeId();
-                    autoPopup = _autoPopup;
-                }
-
-                if (string.IsNullOrWhiteSpace(targetId))
-                    continue;
-
                 try
                 {
                     var json = JsonSerializer.SerializeToElement(evt.Data);
                     if (!json.TryGetProperty("nodeId", out var nidProp) ||
-                        nidProp.GetString() != targetId ||
-                        !json.TryGetProperty("state", out var stProp) ||
-                        !stProp.TryGetProperty("counts", out var countsProp))
+                        !json.TryGetProperty("state", out var stProp))
                         continue;
 
-                    var attention = countsProp.TryGetProperty("attention", out var a) ? a.GetInt32() : 0;
-                    var ready = countsProp.TryGetProperty("ready", out var r) ? r.GetInt32() : 0;
-                    var pending = attention + ready;
-                    var prev = Interlocked.Exchange(ref _lastPendingCount, pending);
+                    var eventNodeId = nidProp.GetString();
+                    if (string.IsNullOrWhiteSpace(eventNodeId))
+                        continue;
 
-                    if (autoPopup && pending > prev && pending > 0)
-                        Open(targetId, activate: false);
+                    if (stProp.TryGetProperty("openRequestSeq", out var seqProp) &&
+                        seqProp.ValueKind == JsonValueKind.Number &&
+                        seqProp.TryGetInt64(out var reqSeq) &&
+                        reqSeq > 0)
+                    {
+                        var shouldOpen = false;
+                        lock (_stateLock)
+                        {
+                            _lastOpenRequestByNode.TryGetValue(eventNodeId, out var prevSeq);
+                            if (reqSeq > prevSeq)
+                            {
+                                _lastOpenRequestByNode[eventNodeId] = reqSeq;
+                                shouldOpen = true;
+                            }
+                        }
+
+                        if (shouldOpen)
+                        {
+                            Open(eventNodeId, eventNodeId, activate: true);
+                        }
+                    }
+
+                    if (stProp.TryGetProperty("counts", out var countsProp))
+                    {
+                        var attention = countsProp.TryGetProperty("attention", out var a) ? a.GetInt32() : 0;
+                        var ready = countsProp.TryGetProperty("ready", out var r) ? r.GetInt32() : 0;
+                        var pending = attention + ready;
+
+                        int prevPending;
+                        List<(string WindowId, string NodeId)> autoTargets = [];
+                        lock (_stateLock)
+                        {
+                            _lastPendingByNode.TryGetValue(eventNodeId, out prevPending);
+                            _lastPendingByNode[eventNodeId] = pending;
+
+                            if (pending > prevPending && pending > 0)
+                            {
+                                foreach (var inst in _windows.Values)
+                                {
+                                    if (!inst.Settings.AutoPopup)
+                                        continue;
+                                    if (MatchesWindowSource(inst.Settings.NodeId, eventNodeId))
+                                        autoTargets.Add((inst.WindowId, inst.Settings.NodeId));
+                                }
+
+                                if (_windows.Count == 0)
+                                {
+                                    var defaultId = FindDefaultOverlayNodeId();
+                                    if (string.Equals(defaultId, eventNodeId, StringComparison.Ordinal))
+                                        autoTargets.Add((defaultId, defaultId));
+                                }
+                            }
+                        }
+
+                        foreach (var (wid, nid) in autoTargets)
+                            Open(nid, wid, activate: false);
+                    }
                 }
                 catch
                 {
@@ -274,58 +626,129 @@ internal sealed class OverlayWindowManager : IDisposable
         }
     }
 
-    private void SaveBoundsIfReady(Form form)
+    private bool MatchesWindowSource(string windowNodeId, string eventNodeId)
+    {
+        if (string.Equals(windowNodeId, eventNodeId, StringComparison.Ordinal))
+            return true;
+
+        var node = FindNodeConfig(windowNodeId);
+        if (node?.TypeId != "controls.overlay-panel")
+            return false;
+
+        var raw = GetStringParam(node, "widgetNodeIds");
+        if (string.IsNullOrWhiteSpace(raw))
+            return false;
+
+        foreach (var part in raw.Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (string.Equals(part, eventNodeId, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
+
+    private void SaveBoundsIfReady(OverlayWindowInstance inst, Form form)
     {
         if (form.WindowState != FormWindowState.Normal || !form.Visible)
             return;
-        SaveSettings(form);
+
+        lock (_stateLock)
+        {
+            inst.Settings = inst.Settings with
+            {
+                Left = form.Left,
+                Top = form.Top,
+                Width = form.Width,
+                Height = form.Height,
+            };
+        }
+        SaveSettings();
     }
 
     private void LoadSettings()
     {
-        var s = ReadSettingsFile();
-        lock (_stateLock)
-        {
-            _nodeId = s.NodeId;
-            _topMost = s.TopMost;
-            _autoPopup = s.AutoPopup;
-        }
-    }
-
-    private OverlaySettings ReadSettingsFile()
-    {
         try
         {
-            if (File.Exists(_settingsPath))
-                return JsonSerializer.Deserialize<OverlaySettings>(File.ReadAllText(_settingsPath)) ?? new OverlaySettings();
+            if (!File.Exists(_settingsPath))
+                return;
+
+            var text = File.ReadAllText(_settingsPath);
+            using var doc = JsonDocument.Parse(text);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return;
+
+            lock (_stateLock)
+            {
+                if (root.TryGetProperty("Windows", out _) || root.TryGetProperty("windows", out _))
+                {
+                    var store = JsonSerializer.Deserialize<OverlayStoreFile>(text, new JsonSerializerOptions
+                    {
+                        PropertyNameCaseInsensitive = true,
+                    });
+                    if (store?.Windows is not null)
+                    {
+                        _lastWindowId = store.LastWindowId;
+                        foreach (var (key, val) in store.Windows)
+                        {
+                            if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(val.NodeId))
+                                continue;
+                            _windows[key] = new OverlayWindowInstance
+                            {
+                                WindowId = string.IsNullOrWhiteSpace(val.WindowId) ? key : val.WindowId,
+                                Settings = val with { WindowId = string.IsNullOrWhiteSpace(val.WindowId) ? key : val.WindowId },
+                            };
+                        }
+                    }
+                    return;
+                }
+
+                // Migrate legacy v1 single-window overlay-window.json
+                var legacyNodeId = root.TryGetProperty("NodeId", out var n1) ? n1.GetString()
+                    : root.TryGetProperty("nodeId", out var n2) ? n2.GetString() : null;
+                if (!string.IsNullOrWhiteSpace(legacyNodeId))
+                {
+                    var topMost = root.TryGetProperty("TopMost", out var tm) ? tm.GetBoolean() : true;
+                    var autoPopup = root.TryGetProperty("AutoPopup", out var ap) ? ap.GetBoolean() : true;
+                    var left = root.TryGetProperty("Left", out var l) ? l.GetInt32() : -1;
+                    var top = root.TryGetProperty("Top", out var t) ? t.GetInt32() : -1;
+                    var width = root.TryGetProperty("Width", out var w) ? w.GetInt32() : 640;
+                    var height = root.TryGetProperty("Height", out var h) ? h.GetInt32() : 380;
+
+                    _lastWindowId = legacyNodeId;
+                    _windows[legacyNodeId] = new OverlayWindowInstance
+                    {
+                        WindowId = legacyNodeId,
+                        Settings = new OverlayWindowSettings(
+                            legacyNodeId, legacyNodeId, "", "", topMost, autoPopup, left, top, width, height),
+                    };
+                }
+            }
         }
         catch
         {
+            // Ignore corrupt settings file and start clean.
         }
-        return new OverlaySettings();
     }
 
-    private void SaveSettings(Form? form = null)
+    private void SaveSettings()
     {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
-            var existing = ReadSettingsFile();
-            OverlaySettings next;
+            OverlayStoreFile payload;
             lock (_stateLock)
             {
-                next = existing with
-                {
-                    NodeId = _nodeId,
-                    TopMost = _topMost,
-                    AutoPopup = _autoPopup,
-                    Left = form is { IsDisposed: false } ? form.Left : existing.Left,
-                    Top = form is { IsDisposed: false } ? form.Top : existing.Top,
-                    Width = form is { IsDisposed: false } ? form.Width : existing.Width,
-                    Height = form is { IsDisposed: false } ? form.Height : existing.Height,
-                };
+                var dict = _windows.ToDictionary(
+                    kvp => kvp.Key,
+                    kvp => kvp.Value.Settings,
+                    StringComparer.Ordinal);
+                payload = new OverlayStoreFile(2, _lastWindowId, dict);
             }
-            File.WriteAllText(_settingsPath, JsonSerializer.Serialize(next));
+            File.WriteAllText(_settingsPath, JsonSerializer.Serialize(payload, new JsonSerializerOptions
+            {
+                WriteIndented = true,
+            }));
         }
         catch
         {
@@ -339,8 +762,15 @@ internal sealed class OverlayWindowManager : IDisposable
         _watchCts.Dispose();
         _uiSync.Post(_ =>
         {
-            _webView?.Dispose();
-            _form?.Dispose();
+            List<OverlayWindowInstance> all;
+            lock (_stateLock)
+                all = _windows.Values.ToList();
+
+            foreach (var inst in all)
+            {
+                try { inst.WebView?.Dispose(); } catch { }
+                try { inst.Form?.Dispose(); } catch { }
+            }
         }, null);
     }
 

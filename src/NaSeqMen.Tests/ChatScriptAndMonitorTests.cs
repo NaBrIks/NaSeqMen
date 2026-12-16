@@ -10,6 +10,7 @@ using NaSeqMen.Core.Nodes;
 using NaSeqMen.Engine;
 using NaSeqMen.Nodes.Basic;
 using NaSeqMen.Nodes.Codex;
+using NaSeqMen.Nodes.Controls;
 using NaSeqMen.Nodes.NaFlexDeck;
 using AntigravityNode = AntigravityAsm::NaSeqMen.Nodes.Antigravity;
 
@@ -24,6 +25,7 @@ internal static class ChatScriptAndMonitorTests
         ("3. Unity-style rulesScript hot-reload swaps rules in-place without restarting sibling nodes and preserves fallback on compile error", TestUnityRulesHotReloadAndFallbackAsync),
         ("4. ChatPanelMonitorNode tracks 4-state counts, source filters, hideWorkingFromList toggle, and open interaction", TestChatPanelMonitorNodeAsync),
         ("5. PanelProtocol capability-gates 8-key details CBOR vs 6-key legacy fallback", TestPanelProtocolDetailsCapabilityAsync),
+        ("6. OverlayPanelNode supports hot-reload, parses widgetNodeIds, and emits openRequestSeq on open", TestOverlayPanelNodeAsync),
     ];
 
     private static async Task TestAntigravityIdleBackgroundClassificationAsync()
@@ -425,6 +427,48 @@ internal static class ChatScriptAndMonitorTests
         }
 
         return Task.CompletedTask;
+    }
+
+    private static async Task TestOverlayPanelNodeAsync()
+    {
+        await using var panel = new OverlayPanelNode();
+        Assert.Equal("overlay-panel", panel.Descriptor.WidgetKind);
+        Assert.True(panel.SupportsHotReload, "OverlayPanelNode must support hot-reload");
+
+        JsonElement lastWidget = default;
+        var parameters = new Dictionary<string, JsonElement>
+        {
+            ["widgetNodeIds"] = JsonSerializer.SerializeToElement("vu-1, slider-1, vu-1"),
+            ["layout"] = JsonSerializer.SerializeToElement("row"),
+            ["view"] = JsonSerializer.SerializeToElement("compact"),
+            ["topMost"] = JsonSerializer.SerializeToElement(true),
+            ["autoPopup"] = JsonSerializer.SerializeToElement(false),
+        };
+
+        await panel.InitializeAsync(new NodeContext(
+            "ov-panel-1",
+            "studio",
+            "OBS Strip",
+            parameters,
+            (_, _, _, _) => Task.CompletedTask,
+            _ => { },
+            (_, _) => { },
+            (_, st) => lastWidget = JsonSerializer.SerializeToElement(st)), default);
+
+        await panel.StartAsync(default);
+        Assert.Equal(2, lastWidget.GetProperty("widgetNodeIds").GetArrayLength());
+        Assert.Equal("row", lastWidget.GetProperty("layout").GetString());
+        Assert.Equal("compact", lastWidget.GetProperty("view").GetString());
+        Assert.Equal(0L, lastWidget.GetProperty("openRequestSeq").GetInt64());
+
+        await panel.OnInputAsync("open", new FlowMessage(), default);
+        Assert.Equal(1L, lastWidget.GetProperty("openRequestSeq").GetInt64());
+
+        parameters["widgetNodeIds"] = JsonSerializer.SerializeToElement("vu-1; slider-1\nbtn-mute");
+        parameters["layout"] = JsonSerializer.SerializeToElement("grid");
+        await panel.OnParametersUpdatedAsync(default);
+        Assert.Equal(3, lastWidget.GetProperty("widgetNodeIds").GetArrayLength());
+        Assert.Equal("grid", lastWidget.GetProperty("layout").GetString());
     }
 
     private static string CreateTempDir()

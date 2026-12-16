@@ -369,6 +369,69 @@ function renderInspector(node, descriptor, callbacks) {
             callbacks.onChanged();
           });
           field.appendChild(ctrl);
+        } else if (descriptor.typeId === "controls.overlay-panel" && p.key === "widgetNodeIds" && typeof NodeWidgets !== "undefined") {
+          const inp = document.createElement("input");
+          inp.type = "text";
+          inp.value = val;
+          if (p.placeholder) inp.placeholder = p.placeholder;
+
+          const picker = document.createElement("div");
+          picker.className = "insp-widget-picker";
+
+          const ws = NodeWidgets._workspace;
+          const cat = NodeWidgets._catalog || [];
+          const selectedSet = new Set(NodeWidgets._parseWidgetIds(val));
+          const candidates = [];
+          for (const flow of ws?.flows || []) {
+            for (const cand of flow.nodes || []) {
+              if (cand.id === node.id) continue;
+              const cd = cat.find((d) => d.typeId === cand.typeId);
+              if (!cd?.widgetKind || cd.widgetKind === "markdown" || cd.widgetKind === "overlay-panel") continue;
+              candidates.push({ flowName: flow.name, node: cand, desc: cd });
+            }
+          }
+
+          if (candidates.length === 0) {
+            const empty = document.createElement("div");
+            empty.className = "insp-desc";
+            empty.textContent = t("overlay.noWidgetsInWorkspace");
+            picker.appendChild(empty);
+          } else {
+            for (const c of candidates) {
+              const row = document.createElement("label");
+              row.className = "insp-check insp-widget-opt";
+              const chk = document.createElement("input");
+              chk.type = "checkbox";
+              chk.checked = selectedSet.has(c.node.id);
+              chk.addEventListener("change", () => {
+                if (chk.checked) selectedSet.add(c.node.id);
+                else selectedSet.delete(c.node.id);
+                const nextStr = Array.from(selectedSet).join(", ");
+                inp.value = nextStr;
+                node.parameters[p.key] = nextStr;
+                callbacks.onChanged();
+              });
+              const txt = document.createElement("span");
+              txt.className = "insp-widget-opt-name";
+              txt.textContent = `${c.node.title || c.desc.displayName} (${c.flowName})`;
+              txt.title = c.node.id;
+              row.append(chk, txt);
+              picker.appendChild(row);
+            }
+          }
+
+          inp.addEventListener("input", () => {
+            node.parameters[p.key] = inp.value;
+            const nextIds = new Set(NodeWidgets._parseWidgetIds(inp.value));
+            selectedSet.clear();
+            nextIds.forEach((id) => selectedSet.add(id));
+            picker.querySelectorAll("input[type='checkbox']").forEach((cb, i) => {
+              if (candidates[i]) cb.checked = selectedSet.has(candidates[i].node.id);
+            });
+            callbacks.onChanged();
+          });
+
+          field.append(picker, inp);
         } else {
           const inp = document.createElement("input");
           inp.type = p.secret ? "password" : (p.kind === "number" ? "number" : "text");
