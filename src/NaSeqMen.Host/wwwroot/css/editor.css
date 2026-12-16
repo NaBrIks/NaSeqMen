@@ -1404,6 +1404,7 @@ html, body, #app {
 }
 
 .vu-tracks {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1440,18 +1441,32 @@ html, body, #app {
 
 .vu-setpoint {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: -4px;
+  bottom: -4px;
   width: 2px;
   background: #38bdf8;
-  box-shadow: 0 0 4px rgba(56, 189, 248, 0.9);
+  box-shadow: 0 0 5px rgba(56, 189, 248, 0.95);
   transform: translateX(-1px);
-  z-index: 3;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.vu-setpoint::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: -2px;
+  width: 0;
+  height: 0;
+  border-left: 3px solid transparent;
+  border-right: 3px solid transparent;
+  border-top: 4px solid #38bdf8;
 }
 
 .vu-scale {
   position: relative;
   height: 13px;
+  margin-top: 3px;
   font-family: var(--font-mono);
   font-size: 8px;
   line-height: 1;
@@ -1563,11 +1578,20 @@ html, body, #app {
 
 .node-widget-vu-meter.is-vertical .vu-setpoint {
   top: auto;
-  left: 0;
-  right: 0;
+  left: -4px;
+  right: -4px;
   width: auto;
   height: 2px;
   transform: translateY(1px);
+}
+
+.node-widget-vu-meter.is-vertical .vu-setpoint::before {
+  top: -2px;
+  left: -3px;
+  border-top: 3px solid transparent;
+  border-bottom: 3px solid transparent;
+  border-left: 4px solid #38bdf8;
+  border-right: none;
 }
 
 .node-widget-vu-meter.is-vertical .vu-scale {

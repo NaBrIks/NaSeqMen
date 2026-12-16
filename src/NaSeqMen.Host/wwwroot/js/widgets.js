@@ -226,8 +226,9 @@ const NodeWidgets = {
       </div>
       <div class="vu-meter-body">
         <div class="vu-tracks">
-          <div class="vu-track"><div class="vu-fill vu-left"></div><div class="vu-peak" style="display:none"></div><div class="vu-setpoint" style="display:none"></div></div>
-          <div class="vu-track"><div class="vu-fill vu-right"></div><div class="vu-peak vu-peak-r" style="display:none"></div><div class="vu-setpoint vu-setpoint-r" style="display:none"></div></div>
+          <div class="vu-track"><div class="vu-fill vu-left"></div><div class="vu-peak" style="display:none"></div></div>
+          <div class="vu-track"><div class="vu-fill vu-right"></div><div class="vu-peak vu-peak-r" style="display:none"></div></div>
+          <div class="vu-setpoint" style="display:none"></div>
         </div>
         <div class="vu-scale">${scaleHtml}</div>
       </div>
@@ -1414,8 +1415,7 @@ const NodeWidgets = {
       const fillR = host.querySelector(".vu-right");
       const peakL = host.querySelector(".vu-peak");
       const peakR = host.querySelector(".vu-peak-r");
-      const spL = host.querySelector(".vu-setpoint");
-      const spR = host.querySelector(".vu-setpoint-r");
+      const spEl = host.querySelector(".vu-setpoint");
       const spBadge = host.querySelector(".vu-sp-badge");
       const srcEl = host.querySelector(".vu-source");
       const readEl = host.querySelector(".vu-readout");
@@ -1426,15 +1426,13 @@ const NodeWidgets = {
         if (fillR) { fillR.style.clipPath = `inset(${100 - right}% 0 0 0)`; fillR.style.width = ""; fillR.style.height = ""; }
         if (peakL) { peakL.style.bottom = `${peak}%`; peakL.style.left = ""; peakL.style.background = peakColor; peakL.style.display = showPeak && peak > 0 ? "" : "none"; }
         if (peakR) { peakR.style.bottom = `${peak}%`; peakR.style.left = ""; peakR.style.background = peakColor; peakR.style.display = showPeak && peak > 0 ? "" : "none"; }
-        if (spL) { spL.style.display = hasSetpoint ? "" : "none"; spL.style.bottom = `${sp}%`; spL.style.left = ""; }
-        if (spR) { spR.style.display = hasSetpoint ? "" : "none"; spR.style.bottom = `${sp}%`; spR.style.left = ""; }
+        if (spEl) { spEl.style.display = hasSetpoint ? "" : "none"; spEl.style.bottom = `${sp}%`; spEl.style.left = ""; }
       } else {
         if (fillL) { fillL.style.clipPath = `inset(0 ${100 - left}% 0 0)`; fillL.style.width = ""; fillL.style.height = ""; }
         if (fillR) { fillR.style.clipPath = `inset(0 ${100 - right}% 0 0)`; fillR.style.width = ""; fillR.style.height = ""; }
         if (peakL) { peakL.style.left = `${peak}%`; peakL.style.bottom = ""; peakL.style.background = peakColor; peakL.style.display = showPeak && peak > 0 ? "" : "none"; }
         if (peakR) { peakR.style.left = `${peak}%`; peakR.style.bottom = ""; peakR.style.background = peakColor; peakR.style.display = showPeak && peak > 0 ? "" : "none"; }
-        if (spL) { spL.style.display = hasSetpoint ? "" : "none"; spL.style.left = `${sp}%`; spL.style.bottom = ""; }
-        if (spR) { spR.style.display = hasSetpoint ? "" : "none"; spR.style.left = `${sp}%`; spR.style.bottom = ""; }
+        if (spEl) { spEl.style.display = hasSetpoint ? "" : "none"; spEl.style.left = `${sp}%`; spEl.style.bottom = ""; }
       }
       if (spBadge) {
         spBadge.style.display = hasSetpoint ? "" : "none";
