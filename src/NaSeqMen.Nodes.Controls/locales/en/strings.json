@@ -108,7 +108,7 @@
         "sourceFilter": {
           "label": "Source Filter",
           "description": "Optional case-insensitive substring matched against inputName or topic; non-matching messages are ignored.",
-          "placeholder": "Optional OBS source name"
+          "placeholder": "Source name or topic (optional)"
         },
         "min": {
           "label": "Min",

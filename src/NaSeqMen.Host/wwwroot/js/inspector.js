@@ -453,6 +453,43 @@ function renderInspector(node, descriptor, callbacks) {
           inp.type = p.secret ? "password" : (p.kind === "number" ? "number" : "text");
           inp.value = val;
           if (p.placeholder) inp.placeholder = p.placeholder;
+
+          if (descriptor.typeId === "controls.vu-meter" && p.key === "sourceFilter") {
+            const dlId = `dl-${node.id}-sources`;
+            const dl = document.createElement("datalist");
+            dl.id = dlId;
+            inp.setAttribute("list", dlId);
+
+            const suggestions = [];
+            const seen = new Set();
+            const addCand = (s) => {
+              const v = String(s || "").trim();
+              if (v && !seen.has(v)) { seen.add(v); suggestions.push(v); }
+            };
+
+            const ws = typeof NodeWidgets !== "undefined" ? NodeWidgets._workspace : null;
+            for (const flow of ws?.flows || []) {
+              for (const edge of flow.edges || []) {
+                if (edge.toNodeId === node.id) {
+                  const upState = callbacks.getWidgetState?.(edge.fromNodeId);
+                  for (const s of (upState?.availableSources || upState?.inputs || [])) {
+                    addCand(s);
+                  }
+                }
+              }
+            }
+            const selfState = callbacks.getWidgetState?.(node.id);
+            for (const s of (selfState?.seenSources || [])) {
+              addCand(s);
+            }
+            for (const s of suggestions) {
+              const opt = document.createElement("option");
+              opt.value = s;
+              dl.appendChild(opt);
+            }
+            field.appendChild(dl);
+          }
+
           inp.addEventListener("input", () => {
             node.parameters[p.key] = p.kind === "number" ? Number(inp.value) : inp.value;
             callbacks.onChanged();

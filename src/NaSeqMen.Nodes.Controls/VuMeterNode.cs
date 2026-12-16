@@ -55,7 +55,7 @@ public sealed class VuMeterNode : NodeBase
                 Label = "Source Filter",
                 Kind = ParameterKind.String,
                 DefaultValue = "",
-                Placeholder = "Optional OBS source name",
+                Placeholder = "Source name or topic (optional)",
                 Inline = true,
             },
             new ParameterDefinition
@@ -113,6 +113,8 @@ public sealed class VuMeterNode : NodeBase
     private string _source = string.Empty;
     private double? _setpoint;
     private double? _setpointRaw;
+    private readonly List<string> _seenSources = [];
+    private readonly HashSet<string> _seenSourceSet = new(StringComparer.OrdinalIgnoreCase);
 
     public override NodeTypeDescriptor Descriptor => TypeDescriptor;
     public override bool SupportsHotReload => true;
@@ -132,6 +134,8 @@ public sealed class VuMeterNode : NodeBase
             _source = string.Empty;
             _setpoint = null;
             _setpointRaw = null;
+            _seenSources.Clear();
+            _seenSourceSet.Clear();
         }
 
         PublishCurrentState();
@@ -162,9 +166,27 @@ public sealed class VuMeterNode : NodeBase
         }
 
         var inputName = TryGetStringProperty(message.Properties, "inputName");
+        var candidateSource = !string.IsNullOrWhiteSpace(inputName) ? inputName.Trim() : (message.Topic ?? string.Empty).Trim();
+        var addedNewSource = false;
+        if (!string.IsNullOrEmpty(candidateSource))
+        {
+            lock (_stateLock)
+            {
+                if (_seenSources.Count < 48 && _seenSourceSet.Add(candidateSource))
+                {
+                    _seenSources.Add(candidateSource);
+                    addedNewSource = true;
+                }
+            }
+        }
+
         var sourceFilter = GetString("sourceFilter", "").Trim();
         if (!string.IsNullOrEmpty(sourceFilter) && !MatchesFilter(sourceFilter, inputName, message.Topic))
+        {
+            if (addedNewSource)
+                PublishCurrentState();
             return;
+        }
 
         var unit = GetString("unit", "%");
         var percent = NormalizePercent(val);
@@ -236,6 +258,7 @@ public sealed class VuMeterNode : NodeBase
                 setpointRaw = _setpointRaw,
                 showPeak,
                 showSetpoint,
+                seenSources = _seenSources.ToArray(),
             };
         }
 

@@ -339,24 +339,42 @@ const NodeWidgets = {
     }
   },
 
+  _sanitizeCssTrack(raw) {
+    const s = String(raw || "").trim();
+    if (!s || s.length > 36 || /[;{}<>]/.test(s)) return "1fr";
+    return s;
+  },
+
   _reconcileGridLayout(ids, rawCols, rawRows, rawLayoutJson) {
-    const cols = Math.max(1, Math.min(12, Number(rawCols) || 4));
+    let cols = Math.max(1, Math.min(12, Number(rawCols) || 4));
     let rows = Math.max(1, Math.min(12, Number(rawRows) || 3));
 
-    let parsed = [];
-    if (Array.isArray(rawLayoutJson)) {
-      parsed = rawLayoutJson;
-    } else if (typeof rawLayoutJson === "string" && rawLayoutJson.trim()) {
-      try {
-        const arr = JSON.parse(rawLayoutJson);
-        if (Array.isArray(arr)) parsed = arr;
-      } catch {
-        parsed = [];
+    let parsedItems = [];
+    let colSizesRaw = [];
+    let rowSizesRaw = [];
+
+    const unpack = (val) => {
+      if (Array.isArray(val)) {
+        parsedItems = val;
+      } else if (val && typeof val === "object") {
+        if (Array.isArray(val.items)) parsedItems = val.items;
+        if (Array.isArray(val.colSizes)) colSizesRaw = val.colSizes;
+        if (Array.isArray(val.rowSizes)) rowSizesRaw = val.rowSizes;
       }
+    };
+
+    if (typeof rawLayoutJson === "string" && rawLayoutJson.trim()) {
+      try {
+        unpack(JSON.parse(rawLayoutJson));
+      } catch {
+        parsedItems = [];
+      }
+    } else {
+      unpack(rawLayoutJson);
     }
 
     const byId = new Map();
-    for (const item of parsed) {
+    for (const item of parsedItems) {
       if (!item || !item.nodeId) continue;
       byId.set(item.nodeId, item);
     }
@@ -407,7 +425,10 @@ const NodeWidgets = {
       items.push(found);
     }
 
-    return { cols, rows, items };
+    const colSizes = Array.from({ length: cols }, (_, i) => this._sanitizeCssTrack(colSizesRaw[i] ?? "1fr"));
+    const rowSizes = Array.from({ length: rows }, (_, i) => this._sanitizeCssTrack(rowSizesRaw[i] ?? "1fr"));
+
+    return { cols, rows, colSizes, rowSizes, items };
   },
 
   _buildOverlayPanel(host, node, interactFn, opts = {}) {
@@ -445,8 +466,13 @@ const NodeWidgets = {
       opts.gridLayout ?? node.parameters?.gridLayout
     );
 
-    const saveGrid = (nextCols, nextRows, nextItems) => {
-      const serialized = JSON.stringify(nextItems);
+    const saveGrid = (nextCols, nextRows, nextColSizes, nextRowSizes, nextItems) => {
+      const payload = {
+        colSizes: nextColSizes.slice(0, nextCols),
+        rowSizes: nextRowSizes.slice(0, nextRows),
+        items: nextItems,
+      };
+      const serialized = JSON.stringify(payload);
       node.parameters = {
         ...(node.parameters || {}),
         gridCols: nextCols,
@@ -456,78 +482,171 @@ const NodeWidgets = {
       opts.onGridChanged?.({ gridCols: nextCols, gridRows: nextRows, gridLayout: serialized });
     };
 
-    if (editing) {
-      const bar = document.createElement("div");
-      bar.className = "ov-grid-toolbar";
-
-      const mkStepper = (label, value, minV, maxV, onStep) => {
-        const grp = document.createElement("div");
-        grp.className = "ov-grid-stepper";
-        const lbl = document.createElement("span");
-        lbl.textContent = label;
-        const minus = document.createElement("button");
-        minus.type = "button";
-        minus.className = "mini-btn";
-        minus.textContent = "−";
-        minus.disabled = value <= minV;
-        minus.addEventListener("click", () => onStep(Math.max(minV, value - 1)));
-        const valEl = document.createElement("span");
-        valEl.className = "ov-grid-val";
-        valEl.textContent = String(value);
-        const plus = document.createElement("button");
-        plus.type = "button";
-        plus.className = "mini-btn";
-        plus.textContent = "+";
-        plus.disabled = value >= maxV;
-        plus.addEventListener("click", () => onStep(Math.min(maxV, value + 1)));
-        grp.append(lbl, minus, valEl, plus);
-        return grp;
-      };
-
-      const colsStep = mkStepper(t("ovgrid.cols"), gridState.cols, 1, 12, (nc) => {
-        const clamped = gridState.items.map((it) => {
-          const cs = Math.min(nc, it.colSpan);
-          const col = Math.min(nc - cs + 1, it.col);
-          return { ...it, col, colSpan: cs };
-        });
-        saveGrid(nc, gridState.rows, clamped);
-      });
-
-      const rowsStep = mkStepper(t("ovgrid.rows"), gridState.rows, 1, 12, (nr) => {
-        const clamped = gridState.items.map((it) => {
-          const rs = Math.min(nr, it.rowSpan);
-          const row = Math.min(nr - rs + 1, it.row);
-          return { ...it, row, rowSpan: rs };
-        });
-        saveGrid(gridState.cols, nr, clamped);
-      });
-
-      const doneBtn = document.createElement("button");
-      doneBtn.type = "button";
-      doneBtn.className = "mini-btn ov-grid-done";
-      doneBtn.textContent = `✓ ${t("ovgrid.done")}`;
-      doneBtn.addEventListener("click", () => opts.onToggleEditGrid?.(false));
-
-      bar.append(colsStep, rowsStep, doneBtn);
-      host.appendChild(bar);
-    }
-
     const grid = document.createElement("div");
     grid.className = `ov-grid-container${editing ? " is-editing" : ""}`;
-    grid.style.gridTemplateColumns = `repeat(${gridState.cols}, minmax(0, 1fr))`;
-    grid.style.gridTemplateRows = `repeat(${gridState.rows}, minmax(0, 1fr))`;
-    host.appendChild(grid);
+    grid.style.gridTemplateColumns = gridState.colSizes.join(" ");
+    grid.style.gridTemplateRows = gridState.rowSizes.join(" ");
 
+    const isColEmpty = (colIdx) => !gridState.items.some((it) => colIdx >= it.col && colIdx < it.col + it.colSpan);
+    const isRowEmpty = (rowIdx) => !gridState.items.some((it) => rowIdx >= it.row && rowIdx < it.row + it.rowSpan);
+
+    const bgCells = [];
     if (editing) {
+      const frame = document.createElement("div");
+      frame.className = "ov-grid-editor-frame";
+
+      const mkAddCircle = (cls, tip, onClick) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `ov-edge-add ${cls}`;
+        b.textContent = "+";
+        b.title = tip;
+        b.addEventListener("click", (e) => {
+          e.stopPropagation();
+          onClick();
+        });
+        return b;
+      };
+
+      // Top + button (insert row at top)
+      const addTop = mkAddCircle("edge-top", t("ovgrid.addTop"), () => {
+        if (gridState.rows >= 12) return;
+        const shifted = gridState.items.map((it) => ({ ...it, row: it.row + 1 }));
+        saveGrid(gridState.cols, gridState.rows + 1, gridState.colSizes, ["1fr", ...gridState.rowSizes], shifted);
+      });
+      addTop.disabled = gridState.rows >= 12;
+
+      // Bottom + button (append row at bottom)
+      const addBottom = mkAddCircle("edge-bottom", t("ovgrid.addBottom"), () => {
+        if (gridState.rows >= 12) return;
+        saveGrid(gridState.cols, gridState.rows + 1, gridState.colSizes, [...gridState.rowSizes, "1fr"], gridState.items);
+      });
+      addBottom.disabled = gridState.rows >= 12;
+
+      // Left + button (insert col at left)
+      const addLeft = mkAddCircle("edge-left", t("ovgrid.addLeft"), () => {
+        if (gridState.cols >= 12) return;
+        const shifted = gridState.items.map((it) => ({ ...it, col: it.col + 1 }));
+        saveGrid(gridState.cols + 1, gridState.rows, ["1fr", ...gridState.colSizes], gridState.rowSizes, shifted);
+      });
+      addLeft.disabled = gridState.cols >= 12;
+
+      // Right + button (append col at right)
+      const addRight = mkAddCircle("edge-right", t("ovgrid.addRight"), () => {
+        if (gridState.cols >= 12) return;
+        saveGrid(gridState.cols + 1, gridState.rows, [...gridState.colSizes, "1fr"], gridState.rowSizes, gridState.items);
+      });
+      addRight.disabled = gridState.cols >= 12;
+
+      // Per-column CSS track size inputs
+      const colSizesRow = document.createElement("div");
+      colSizesRow.className = "ov-track-cols";
+      colSizesRow.style.gridTemplateColumns = gridState.colSizes.join(" ");
+      gridState.colSizes.forEach((sz, idx) => {
+        const inp = document.createElement("input");
+        inp.type = "text";
+        inp.className = "ov-track-input";
+        inp.value = sz;
+        inp.title = t("ovgrid.trackSizeTip");
+        inp.addEventListener("change", () => {
+          const next = [...gridState.colSizes];
+          next[idx] = this._sanitizeCssTrack(inp.value);
+          saveGrid(gridState.cols, gridState.rows, next, gridState.rowSizes, gridState.items);
+        });
+        colSizesRow.appendChild(inp);
+      });
+
+      // Per-row CSS track size inputs
+      const rowSizesCol = document.createElement("div");
+      rowSizesCol.className = "ov-track-rows";
+      rowSizesCol.style.gridTemplateRows = gridState.rowSizes.join(" ");
+      gridState.rowSizes.forEach((sz, idx) => {
+        const inp = document.createElement("input");
+        inp.type = "text";
+        inp.className = "ov-track-input";
+        inp.value = sz;
+        inp.title = t("ovgrid.trackSizeTip");
+        inp.addEventListener("change", () => {
+          const next = [...gridState.rowSizes];
+          next[idx] = this._sanitizeCssTrack(inp.value);
+          saveGrid(gridState.cols, gridState.rows, gridState.colSizes, next, gridState.items);
+        });
+        rowSizesCol.appendChild(inp);
+      });
+
+      const topBarWrap = document.createElement("div");
+      topBarWrap.className = "ov-edit-top";
+      topBarWrap.append(addTop, colSizesRow);
+
+      const leftWrap = document.createElement("div");
+      leftWrap.className = "ov-edit-left";
+      leftWrap.append(addLeft, rowSizesCol);
+
+      const rightWrap = document.createElement("div");
+      rightWrap.className = "ov-edit-right";
+      rightWrap.appendChild(addRight);
+
+      const bottomWrap = document.createElement("div");
+      bottomWrap.className = "ov-edit-bottom";
+      bottomWrap.appendChild(addBottom);
+
+      frame.append(topBarWrap, leftWrap, grid, rightWrap, bottomWrap);
+      host.appendChild(frame);
+
+      // Background grid cells
       for (let r = 1; r <= gridState.rows; r++) {
         for (let c = 1; c <= gridState.cols; c++) {
           const cell = document.createElement("div");
           cell.className = "ov-grid-bg-cell";
           cell.style.gridColumn = String(c);
           cell.style.gridRow = String(r);
+          cell.dataset.col = String(c);
+          cell.dataset.row = String(r);
+          bgCells.push(cell);
           grid.appendChild(cell);
         }
       }
+
+      // Edge delete buttons inside completely free outer rows/columns
+      const mkEdgeDel = (cls, tip, colExpr, rowExpr, onClick) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `ov-edge-del ${cls}`;
+        b.textContent = "−";
+        b.title = tip;
+        b.style.gridColumn = colExpr;
+        b.style.gridRow = rowExpr;
+        b.addEventListener("click", (e) => {
+          e.stopPropagation();
+          onClick();
+        });
+        grid.appendChild(b);
+      };
+
+      if (gridState.rows > 1 && isRowEmpty(1)) {
+        mkEdgeDel("del-top", t("ovgrid.delTop"), "1 / -1", "1", () => {
+          const shifted = gridState.items.map((it) => ({ ...it, row: Math.max(1, it.row - 1) }));
+          saveGrid(gridState.cols, gridState.rows - 1, gridState.colSizes, gridState.rowSizes.slice(1), shifted);
+        });
+      }
+      if (gridState.rows > 1 && isRowEmpty(gridState.rows)) {
+        mkEdgeDel("del-bottom", t("ovgrid.delBottom"), "1 / -1", String(gridState.rows), () => {
+          saveGrid(gridState.cols, gridState.rows - 1, gridState.colSizes, gridState.rowSizes.slice(0, -1), gridState.items);
+        });
+      }
+      if (gridState.cols > 1 && isColEmpty(1)) {
+        mkEdgeDel("del-left", t("ovgrid.delLeft"), "1", "1 / -1", () => {
+          const shifted = gridState.items.map((it) => ({ ...it, col: Math.max(1, it.col - 1) }));
+          saveGrid(gridState.cols - 1, gridState.rows, gridState.colSizes.slice(1), gridState.rowSizes, shifted);
+        });
+      }
+      if (gridState.cols > 1 && isColEmpty(gridState.cols)) {
+        mkEdgeDel("del-right", t("ovgrid.delRight"), String(gridState.cols), "1 / -1", () => {
+          saveGrid(gridState.cols - 1, gridState.rows, gridState.colSizes.slice(0, -1), gridState.rowSizes, gridState.items);
+        });
+      }
+    } else {
+      host.appendChild(grid);
     }
 
     if (gridState.items.length === 0) {
@@ -547,6 +666,20 @@ const NodeWidgets = {
     const liveWidgets = opts.liveWidgets || {};
 
     const cellFromPoint = (clientX, clientY) => {
+      if (bgCells.length > 0) {
+        let best = { col: 1, row: 1, dist: Infinity };
+        for (const cell of bgCells) {
+          const r = cell.getBoundingClientRect();
+          if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+            return { col: Number(cell.dataset.col), row: Number(cell.dataset.row) };
+          }
+          const cx = (r.left + r.right) / 2;
+          const cy = (r.top + r.bottom) / 2;
+          const d = Math.hypot(clientX - cx, clientY - cy);
+          if (d < best.dist) best = { col: Number(cell.dataset.col), row: Number(cell.dataset.row), dist: d };
+        }
+        return { col: best.col, row: best.row };
+      }
       const rect = grid.getBoundingClientRect();
       const relX = Math.max(0, Math.min(rect.width - 1, clientX - rect.left));
       const relY = Math.max(0, Math.min(rect.height - 1, clientY - rect.top));
@@ -594,7 +727,7 @@ const NodeWidgets = {
           sel.addEventListener("change", () => {
             item.view = sel.value;
             this.setViewOverride(childWidget, item.view);
-            saveGrid(gridState.cols, gridState.rows, gridState.items);
+            saveGrid(gridState.cols, gridState.rows, gridState.colSizes, gridState.rowSizes, gridState.items);
           });
           itemBar.appendChild(sel);
         }
@@ -632,7 +765,7 @@ const NodeWidgets = {
             if (nextCol !== item.col || nextRow !== item.row) {
               item.col = nextCol;
               item.row = nextRow;
-              saveGrid(gridState.cols, gridState.rows, gridState.items);
+              saveGrid(gridState.cols, gridState.rows, gridState.colSizes, gridState.rowSizes, gridState.items);
             }
           };
 
@@ -652,7 +785,7 @@ const NodeWidgets = {
           const idx = variants.findIndex((v) => v.id === (item.view || variants[0].id));
           item.view = variants[(idx + 1) % variants.length].id;
           this.setViewOverride(childWidget, item.view);
-          saveGrid(gridState.cols, gridState.rows, gridState.items);
+          saveGrid(gridState.cols, gridState.rows, gridState.colSizes, gridState.rowSizes, gridState.items);
         },
       });
       if (childWidget) {
@@ -691,7 +824,7 @@ const NodeWidgets = {
             if (nextCs !== item.colSpan || nextRs !== item.rowSpan) {
               item.colSpan = nextCs;
               item.rowSpan = nextRs;
-              saveGrid(gridState.cols, gridState.rows, gridState.items);
+              saveGrid(gridState.cols, gridState.rows, gridState.colSizes, gridState.rowSizes, gridState.items);
             }
           };
 
