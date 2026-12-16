@@ -3170,7 +3170,7 @@ html, body, #app {
   grid-row: 1;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: 4px;
 }
 
@@ -3178,7 +3178,7 @@ html, body, #app {
   grid-column: 1;
   grid-row: 2;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 4px;
 }
 
@@ -3191,52 +3191,116 @@ html, body, #app {
   grid-column: 3;
   grid-row: 2;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: stretch;
 }
 
 .ov-edit-bottom {
   grid-column: 2;
   grid-row: 3;
   display: flex;
-  justify-content: center;
+  align-items: stretch;
 }
 
-.ov-edge-add {
-  width: 22px;
+.ov-pins-top {
+  position: relative;
+  width: 100%;
   height: 22px;
-  border-radius: 50%;
+  overflow: visible;
+}
+
+.ov-pins-left {
+  position: relative;
+  width: 22px;
+  height: 100%;
+  overflow: visible;
+}
+
+.ov-pin-add {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50% 50% 0 50%;
   border: 1px solid #38bdf8;
-  background: rgba(14, 165, 233, 0.16);
+  background: rgba(14, 165, 233, 0.22);
   color: #bae6fd;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  flex-shrink: 0;
+  padding: 0;
+  z-index: 5;
   transition: background 0.12s, transform 0.1s;
 }
 
-.ov-edge-add:hover:not(:disabled) {
-  background: rgba(56, 189, 248, 0.35);
-  color: #ffffff;
-  transform: scale(1.08);
+.ov-pin-add > span {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
 }
 
-.ov-edge-add:disabled {
+.ov-pin-add.pin-top {
+  top: 1px;
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.ov-pin-add.pin-top > span {
+  transform: rotate(-45deg);
+}
+
+.ov-pin-add.pin-top:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.45);
+  color: #ffffff;
+  transform: translateX(-50%) rotate(45deg) scale(1.14);
+}
+
+.ov-pin-add.pin-left {
+  left: 1px;
+  transform: translateY(-50%) rotate(-45deg);
+}
+
+.ov-pin-add.pin-left > span {
+  transform: rotate(45deg);
+}
+
+.ov-pin-add.pin-left:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.45);
+  color: #ffffff;
+  transform: translateY(-50%) rotate(-45deg) scale(1.14);
+}
+
+.ov-pin-add:disabled {
   opacity: 0.3;
   cursor: default;
 }
 
+.ov-del-rows {
+  position: relative;
+  width: 24px;
+  height: 100%;
+}
+
+.ov-del-rows:empty {
+  display: none;
+}
+
+.ov-del-cols {
+  position: relative;
+  width: 100%;
+  height: 24px;
+}
+
+.ov-del-cols:empty {
+  display: none;
+}
+
 .ov-edge-del {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  border: 1px solid rgba(248, 113, 113, 0.55);
-  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(248, 113, 113, 0.6);
+  background: rgba(239, 68, 68, 0.2);
   color: #fca5a5;
   font-size: 14px;
   font-weight: 700;
@@ -3246,34 +3310,26 @@ html, body, #app {
   justify-content: center;
   cursor: pointer;
   z-index: 4;
-  margin: 5px;
+  padding: 0;
   transition: background 0.12s, transform 0.1s;
 }
 
+.ov-del-rows .ov-edge-del {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.ov-del-cols .ov-edge-del {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
 .ov-edge-del:hover {
-  background: rgba(239, 68, 68, 0.42);
+  background: rgba(239, 68, 68, 0.46);
   color: #ffffff;
-  transform: scale(1.08);
-}
-
-.ov-edge-del.del-top {
-  align-self: start;
-  justify-self: center;
-}
-
-.ov-edge-del.del-bottom {
-  align-self: end;
-  justify-self: center;
-}
-
-.ov-edge-del.del-left {
-  align-self: center;
-  justify-self: start;
-}
-
-.ov-edge-del.del-right {
-  align-self: center;
-  justify-self: end;
+  transform: translate(-50%, -50%) scale(1.12);
 }
 
 .ov-track-cols {
@@ -3293,15 +3349,35 @@ html, body, #app {
   align-items: center;
 }
 
-.ov-track-input {
+.ov-track-ctrl {
+  display: inline-flex;
+  align-items: center;
   width: 100%;
-  min-width: 36px;
-  max-width: 100%;
-  height: 20px;
-  padding: 0 4px;
+  min-width: 0;
+  height: 22px;
   border-radius: 4px;
   border: 1px solid #334155;
   background: #0f172a;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.ov-track-ctrl:focus-within {
+  border-color: #38bdf8;
+}
+
+.ov-track-rows .ov-track-ctrl {
+  width: 78px;
+}
+
+.ov-track-input {
+  flex: 1 1 auto;
+  min-width: 24px;
+  width: 0;
+  height: 100%;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
   color: #93c5fd;
   font-family: var(--font-mono);
   font-size: 10px;
@@ -3310,13 +3386,72 @@ html, body, #app {
   box-sizing: border-box;
 }
 
-.ov-track-rows .ov-track-input {
-  width: 48px;
+.ov-track-input:focus {
+  color: #ffffff;
 }
 
-.ov-track-input:focus {
-  border-color: #38bdf8;
-  color: #ffffff;
+.ov-track-unit {
+  flex: 0 0 auto;
+  height: 100%;
+  border: none;
+  border-left: 1px solid #1e293b;
+  background: #162033;
+  color: #7dd3fc;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  padding: 0 2px;
+  cursor: pointer;
+  outline: none;
+}
+
+.ov-track-unit option {
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+.ov-rich-tooltip {
+  position: fixed;
+  z-index: 99999;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid #38bdf8;
+  border-radius: 6px;
+  padding: 7px 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  color: #e2e8f0;
+  font-size: 11px;
+  max-width: 260px;
+}
+
+.ov-rich-tooltip.is-visible {
+  opacity: 1;
+}
+
+.ov-tip-title {
+  font-weight: 600;
+  color: #7dd3fc;
+  margin-bottom: 4px;
+}
+
+.ov-tip-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.ov-tip-key {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #f8fafc;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 3px;
+  padding: 0 4px;
+  flex-shrink: 0;
 }
 
 .ov-grid-container {
