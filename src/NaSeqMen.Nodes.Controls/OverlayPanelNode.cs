@@ -12,7 +12,7 @@ public sealed class OverlayPanelNode : NodeBase
         DisplayName = "Overlay Panel",
         Category = "Controls",
         Color = "#0284c7",
-        Description = "Composes one or more widget nodes into a reusable responsive UI panel that can float in an Always-on-Top window or open by URI.",
+        Description = "Composes widget nodes into an editable CSS Grid floating overlay with cell merging and per-widget view variants.",
         WidgetKind = "overlay-panel",
         SupportsManualTrigger = true,
         Inputs =
@@ -45,35 +45,32 @@ public sealed class OverlayPanelNode : NodeBase
                 DefaultValue = "",
                 Inline = false,
                 Placeholder = "node-id-1, node-id-2",
-                Description = "Comma-separated widget node IDs combined into this panel.",
+                Description = "Additional widget node IDs combined with square UI wire connections.",
             },
             new ParameterDefinition
             {
-                Key = "layout",
-                Label = "Layout",
-                Kind = ParameterKind.Select,
-                DefaultValue = "column",
-                Inline = true,
-                Options =
-                [
-                    new ParameterOption("column", "Column"),
-                    new ParameterOption("row", "Row"),
-                    new ParameterOption("grid", "Grid"),
-                ],
+                Key = "gridCols",
+                Label = "Grid Columns",
+                Kind = ParameterKind.Number,
+                DefaultValue = 4,
+                Inline = false,
             },
             new ParameterDefinition
             {
-                Key = "view",
-                Label = "View Variant",
-                Kind = ParameterKind.Select,
-                DefaultValue = "auto",
-                Inline = true,
-                Options =
-                [
-                    new ParameterOption("auto", "Auto"),
-                    new ParameterOption("compact", "Compact"),
-                    new ParameterOption("expanded", "Expanded"),
-                ],
+                Key = "gridRows",
+                Label = "Grid Rows",
+                Kind = ParameterKind.Number,
+                DefaultValue = 3,
+                Inline = false,
+            },
+            new ParameterDefinition
+            {
+                Key = "gridLayout",
+                Label = "Grid Cells (JSON)",
+                Kind = ParameterKind.String,
+                DefaultValue = "",
+                Inline = false,
+                Description = "Cell positions, spans, and per-widget views edited directly inside the overlay window.",
             },
             new ParameterDefinition
             {
@@ -140,24 +137,24 @@ public sealed class OverlayPanelNode : NodeBase
     private void PublishCurrentState()
     {
         var ids = ParseWidgetIds(GetString("widgetNodeIds"));
-        var layout = NormalizeLayout(GetString("layout", "column"));
-        var view = NormalizeView(GetString("view", "auto"));
+        var gridCols = Math.Clamp((int)Math.Round(GetNumber("gridCols", 4)), 1, 12);
+        var gridRows = Math.Clamp((int)Math.Round(GetNumber("gridRows", 3)), 1, 12);
+        var gridLayout = GetString("gridLayout", "");
         var topMost = GetBool("topMost", true);
         var autoPopup = GetBool("autoPopup", false);
 
         PublishWidgetState(new
         {
             widgetNodeIds = ids,
-            layout,
-            view,
+            gridCols,
+            gridRows,
+            gridLayout,
             topMost,
             autoPopup,
             openRequestSeq = Volatile.Read(ref _openRequestSeq),
         });
 
-        Context.ReportStatus(ids.Length == 0
-            ? "empty"
-            : $"{ids.Length} widget{(ids.Length == 1 ? "" : "s")} · {layout}");
+        Context.ReportStatus($"{gridCols}x{gridRows}");
     }
 
     public static string[] ParseWidgetIds(string? raw)
@@ -169,20 +166,5 @@ public sealed class OverlayPanelNode : NodeBase
             .Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
-    }
-
-    private static string NormalizeLayout(string? value)
-    {
-        var v = (value ?? "").Trim().ToLowerInvariant();
-        return v is "row" or "grid" ? v : "column";
-    }
-
-    private static string NormalizeView(string? value)
-    {
-        var v = (value ?? "").Trim().ToLowerInvariant();
-        if (string.IsNullOrEmpty(v) || v == "auto")
-            return "auto";
-        var clean = new string(v.Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_').Take(48).ToArray());
-        return string.IsNullOrEmpty(clean) ? "auto" : clean;
     }
 }

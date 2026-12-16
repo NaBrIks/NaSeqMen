@@ -27,6 +27,7 @@ internal static class ChatScriptAndMonitorTests
         ("5. PanelProtocol capability-gates 8-key details CBOR vs 6-key legacy fallback", TestPanelProtocolDetailsCapabilityAsync),
         ("6. OverlayPanelNode supports hot-reload, parses widgetNodeIds, and emits openRequestSeq on open", TestOverlayPanelNodeAsync),
         ("7. Square PortDataType.Ui only matches Ui, attaches __ui to widgets, and carries no FlowMessage routes", TestSquareUiPortContractAsync),
+        ("8. VuMeterNode setpoint port sets target marker without overwriting live level or emitting downstream", TestVuMeterSetpointPreservesLiveLevelAsync),
     ];
 
     private static async Task TestAntigravityIdleBackgroundClassificationAsync()
@@ -440,8 +441,9 @@ internal static class ChatScriptAndMonitorTests
         var parameters = new Dictionary<string, JsonElement>
         {
             ["widgetNodeIds"] = JsonSerializer.SerializeToElement("vu-1, slider-1, vu-1"),
-            ["layout"] = JsonSerializer.SerializeToElement("row"),
-            ["view"] = JsonSerializer.SerializeToElement("compact"),
+            ["gridCols"] = JsonSerializer.SerializeToElement(6),
+            ["gridRows"] = JsonSerializer.SerializeToElement(4),
+            ["gridLayout"] = JsonSerializer.SerializeToElement("[{\"nodeId\":\"vu-1\",\"col\":1,\"row\":1,\"colSpan\":1,\"rowSpan\":3,\"view\":\"vertical\"}]"),
             ["topMost"] = JsonSerializer.SerializeToElement(true),
             ["autoPopup"] = JsonSerializer.SerializeToElement(false),
         };
@@ -458,18 +460,19 @@ internal static class ChatScriptAndMonitorTests
 
         await panel.StartAsync(default);
         Assert.Equal(2, lastWidget.GetProperty("widgetNodeIds").GetArrayLength());
-        Assert.Equal("row", lastWidget.GetProperty("layout").GetString());
-        Assert.Equal("compact", lastWidget.GetProperty("view").GetString());
+        Assert.Equal(6, lastWidget.GetProperty("gridCols").GetInt32());
+        Assert.Equal(4, lastWidget.GetProperty("gridRows").GetInt32());
+        Assert.True(lastWidget.GetProperty("gridLayout").GetString()!.Contains("vertical", StringComparison.Ordinal), "Expected gridLayout view");
         Assert.Equal(0L, lastWidget.GetProperty("openRequestSeq").GetInt64());
 
         await panel.OnInputAsync("open", new FlowMessage(), default);
         Assert.Equal(1L, lastWidget.GetProperty("openRequestSeq").GetInt64());
 
         parameters["widgetNodeIds"] = JsonSerializer.SerializeToElement("vu-1; slider-1\nbtn-mute");
-        parameters["layout"] = JsonSerializer.SerializeToElement("grid");
+        parameters["gridCols"] = JsonSerializer.SerializeToElement(3);
         await panel.OnParametersUpdatedAsync(default);
         Assert.Equal(3, lastWidget.GetProperty("widgetNodeIds").GetArrayLength());
-        Assert.Equal("grid", lastWidget.GetProperty("layout").GetString());
+        Assert.Equal(3, lastWidget.GetProperty("gridCols").GetInt32());
     }
 
     private static async Task TestSquareUiPortContractAsync()
@@ -544,6 +547,39 @@ internal static class ChatScriptAndMonitorTests
         {
             engine.Unsubscribe(subId);
         }
+    }
+
+    private static async Task TestVuMeterSetpointPreservesLiveLevelAsync()
+    {
+        await using var vu = new VuMeterNode();
+        var emittedCount = 0;
+        JsonElement lastWidget = default;
+
+        await vu.InitializeAsync(new NodeContext(
+            "vu1",
+            "studio",
+            "VU",
+            new Dictionary<string, JsonElement>(),
+            (_, _, _, _) => { emittedCount++; return Task.CompletedTask; },
+            _ => { },
+            (_, _) => { },
+            (_, st) => lastWidget = JsonSerializer.SerializeToElement(st)), default);
+
+        await vu.StartAsync(default);
+        await vu.OnInputAsync("in", new FlowMessage { Payload = 42.0 }, default);
+        Assert.Equal(1, emittedCount);
+        Assert.Equal(42.0, lastWidget.GetProperty("level").GetDouble());
+
+        await vu.OnInputAsync("setpoint", new FlowMessage { Payload = 75.0 }, default);
+        Assert.Equal(1, emittedCount);
+        Assert.Equal(42.0, lastWidget.GetProperty("level").GetDouble());
+        Assert.Equal(75.0, lastWidget.GetProperty("setpoint").GetDouble());
+        Assert.Equal(75.0, lastWidget.GetProperty("setpointRaw").GetDouble());
+
+        await vu.OnInputAsync("in", new FlowMessage { Payload = 58.0 }, default);
+        Assert.Equal(2, emittedCount);
+        Assert.Equal(58.0, lastWidget.GetProperty("level").GetDouble());
+        Assert.Equal(75.0, lastWidget.GetProperty("setpoint").GetDouble());
     }
 
     private static string CreateTempDir()

@@ -95,6 +95,10 @@
           "label": "Level",
           "description": "Incoming numeric level measurement."
         },
+        "setpoint": {
+          "label": "Setpoint",
+          "description": "Target setpoint/threshold value shown as a marker on the meter without altering the live level."
+        },
         "out": {
           "label": "Pass-through",
           "description": "Forwards matching messages downstream."
@@ -117,6 +121,14 @@
         "unit": {
           "label": "Unit",
           "description": "Display unit suffix used when no dB property is present."
+        },
+        "showPeak": {
+          "label": "Show Peak Hold",
+          "description": "Display the decaying white peak hold indicator on the meter."
+        },
+        "showSetpoint": {
+          "label": "Show Setpoint Marker",
+          "description": "Display the target setpoint tick mark when values arrive on the Setpoint port."
         }
       }
     },
@@ -136,26 +148,20 @@
       "parameters": {
         "widgetNodeIds": {
           "label": "Widgets",
-          "description": "Comma-separated widget node IDs combined into this panel.",
+          "description": "Additional widget node IDs combined with square UI wire connections.",
           "placeholder": "node-id-1, node-id-2"
         },
-        "layout": {
-          "label": "Layout",
-          "description": "Container layout direction when displaying multiple widgets.",
-          "options": {
-            "column": "Column",
-            "row": "Row",
-            "grid": "Grid"
-          }
+        "gridCols": {
+          "label": "Grid Columns",
+          "description": "Number of columns in the overlay layout grid (1..12)."
         },
-        "view": {
-          "label": "View Variant",
-          "description": "Default view variant for widgets that support multiple layouts.",
-          "options": {
-            "auto": "Auto",
-            "compact": "Compact",
-            "expanded": "Expanded"
-          }
+        "gridRows": {
+          "label": "Grid Rows",
+          "description": "Number of rows in the overlay layout grid (1..12)."
+        },
+        "gridLayout": {
+          "label": "Grid Cells (JSON)",
+          "description": "Saved cell positions, col/row spans, and per-widget view variants (edited visually inside the overlay)."
         },
         "topMost": {
           "label": "Always on Top",

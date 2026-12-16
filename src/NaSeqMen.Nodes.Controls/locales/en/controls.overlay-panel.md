@@ -1,25 +1,18 @@
 # Overlay Panel (`controls.overlay-panel`)
 
-Composes one or more widget-enabled nodes into a single reusable, responsive UI container that renders both as a summary card on the editor canvas and as a full interactive panel in floating desktop windows (`WebView2`) or direct browser URLs (`/overlay/{nodeId}`).
+Composes widget nodes into an editable CSS Grid floating overlay window (`WebView2`) or direct browser URI (`/overlay/{nodeId}`).
 
-## UI-Node Paradigm
+## Connecting Widgets
 
-In `NaSeqMen`, UI/widget nodes do not own core automation logic themselves—they project live state flowing through the graph into reusable HTML/JS views. Because the UI is standard HTML/CSS/JS backed by the unified widget contract (`/api/events` + `/api/nodes/{id}/interact`), the same widget can live:
-1. Inside its node card on the flow canvas;
-2. Directly at `/overlay/{nodeId}`;
-3. Inside an Always-on-Top native floating window;
-4. Grouped alongside any other widgets (for example, OBS VU meter + Volume Slider + Mute Button) inside an `Overlay Panel`.
+- **Square UI ports (`■`):** Drag from any widget node's square `UI` output directly into the `Widgets` (`ui`) square input of `Overlay Panel`. UI connections carry no runtime `FlowMessage` events.
+- **Inspector checkboxes:** Alternatively (or for cross-tab widgets), check widgets in the **Widgets** list in the right inspector.
 
-## Parameters
+## Visual Grid Editor & Per-Widget Views
 
-- **Widgets** (`widgetNodeIds`) — checkbox picker / comma-separated IDs of any workspace nodes that expose a widget (sliders, buttons, VU meters, OBS status, chat monitor, etc.).
-- **Layout** (`column`, `row`, `grid`) — arranges child widgets vertically, as a horizontal strip, or in a responsive multi-column grid.
-- **View Variant** (`auto`, `compact`, `expanded`) — chooses the presentation density for widgets supporting multiple variants.
-- **Always on Top** (`topMost`) & **Auto-popup on Ready** (`autoPopup`) — default behavior for the floating window.
+Click **✎ Grid** in the overlay window header to edit the grid live at actual window dimensions:
+- Adjust **Cols** and **Rows** (`1..12`).
+- Drag any widget bar into another cell.
+- Drag a widget's bottom-right corner to **span multiple columns and rows** (merge cells in any direction).
+- Pick each widget's **own view variant** from its individual selector (e.g. `Horizontal` / `Vertical` on `VU Meter` and `Virtual Slider`, `1-line` / `2-line` on `Chat Monitor`). Widgets with a single view show no selector.
 
-## Multi-Window URI Parameters
-
-Optional query parameters allow opening multiple independent windows from the same node or panel without mutating each other:
-- `?view=compact` or `?view=expanded` — overrides the widget view variant for this window.
-- `?layout=column|row|grid` — overrides composite panel arrangement.
-- `?windowId=custom-name` — gives the window its own persisted bounds, view variant, `TopMost`, and `AutoPopup` state in `overlay-window.json`.
+All cell positions, spans, and per-widget views are saved in `gridLayout` on the node.

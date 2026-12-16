@@ -7,28 +7,26 @@ const NodeWidgets = {
     this._catalog = Array.isArray(catalog) ? catalog : null;
   },
 
-  getViewVariants(node, desc, opts = {}) {
+  getViewVariants(node, desc) {
     const kind = desc?.widgetKind;
+    if (kind === "vu-meter") {
+      return [
+        { id: "horizontal", label: t("vu.horizontal") },
+        { id: "vertical", label: t("vu.vertical") },
+      ];
+    }
+    if (kind === "slider") {
+      return [
+        { id: "horizontal", label: t("slider.horizontal") },
+        { id: "vertical", label: t("slider.vertical") },
+      ];
+    }
     if (kind === "chat-panel") {
       return [
         { id: "", label: t("cpanel.viewAuto") },
         { id: "compact", label: t("cpanel.viewCompact") },
         { id: "expanded", label: t("cpanel.viewExpanded") },
       ];
-    }
-    if (kind === "overlay-panel") {
-      const ids = this.getOverlayWidgetIds(node, opts.workspace);
-      const catalog = opts.catalog || this._catalog || [];
-      const merged = new Map();
-      for (const cid of ids) {
-        const cn = this._findWorkspaceNode(cid, opts.workspace);
-        const cd = cn ? catalog.find((d) => d.typeId === cn.typeId) : null;
-        if (!cn || !cd) continue;
-        for (const v of this.getViewVariants(cn, cd, opts)) {
-          if (!merged.has(v.id)) merged.set(v.id, v);
-        }
-      }
-      return merged.size > 1 ? Array.from(merged.values()) : [];
     }
     return [];
   },
@@ -44,6 +42,7 @@ const NodeWidgets = {
     const rawView = String(opts.view || "").trim();
     if (rawView && rawView !== "auto") {
       host.dataset.viewOverride = rawView;
+      if (rawView === "vertical") host.classList.add("is-vertical");
     }
     host._node = node;
     host._interactFn = interactFn;
@@ -53,9 +52,9 @@ const NodeWidgets = {
     if (kind === "button") {
       this._buildButton(host, node, interactFn);
     } else if (kind === "slider") {
-      this._buildSlider(host, node, interactFn);
+      this._buildSlider(host, node, interactFn, opts);
     } else if (kind === "vu-meter") {
-      this._buildVuMeter(host, node);
+      this._buildVuMeter(host, node, opts);
     } else if (kind === "obs-status") {
       this._buildObsStatus(host, node, interactFn);
     } else if (kind === "interception-device") {
@@ -168,15 +167,19 @@ const NodeWidgets = {
     host.appendChild(row);
   },
 
-  _buildVuMeter(host, node) {
+  _buildVuMeter(host, node, opts = {}) {
     const unit = node.parameters?.unit ?? "%";
+    if (opts.view === "vertical") host.classList.add("is-vertical");
     host.innerHTML = `
       <div class="vu-head">
         <span class="vu-source">—</span>
+        <span class="vu-sp-badge" style="display:none"></span>
         <span class="vu-readout">0${unit}</span>
       </div>
-      <div class="vu-track"><div class="vu-fill vu-left" style="width:0%"></div><div class="vu-peak" style="left:0%"></div></div>
-      <div class="vu-track"><div class="vu-fill vu-right" style="width:0%"></div><div class="vu-peak vu-peak-r" style="left:0%"></div></div>
+      <div class="vu-tracks">
+        <div class="vu-track"><div class="vu-fill vu-left" style="width:0%"></div><div class="vu-peak" style="left:0%"></div><div class="vu-setpoint" style="display:none"></div></div>
+        <div class="vu-track"><div class="vu-fill vu-right" style="width:0%"></div><div class="vu-peak vu-peak-r" style="left:0%"></div><div class="vu-setpoint vu-setpoint-r" style="display:none"></div></div>
+      </div>
     `;
   },
 
@@ -336,11 +339,79 @@ const NodeWidgets = {
     }
   },
 
+  _reconcileGridLayout(ids, rawCols, rawRows, rawLayoutJson) {
+    const cols = Math.max(1, Math.min(12, Number(rawCols) || 4));
+    let rows = Math.max(1, Math.min(12, Number(rawRows) || 3));
+
+    let parsed = [];
+    if (Array.isArray(rawLayoutJson)) {
+      parsed = rawLayoutJson;
+    } else if (typeof rawLayoutJson === "string" && rawLayoutJson.trim()) {
+      try {
+        const arr = JSON.parse(rawLayoutJson);
+        if (Array.isArray(arr)) parsed = arr;
+      } catch {
+        parsed = [];
+      }
+    }
+
+    const byId = new Map();
+    for (const item of parsed) {
+      if (!item || !item.nodeId) continue;
+      byId.set(item.nodeId, item);
+    }
+
+    const occupied = (c, r, cs, rs, placed) => {
+      for (const p of placed) {
+        if (c < p.col + p.colSpan && c + cs > p.col && r < p.row + p.rowSpan && r + rs > p.row) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const items = [];
+    for (const cid of ids) {
+      const saved = byId.get(cid);
+      if (saved) {
+        const colSpan = Math.max(1, Math.min(cols, Number(saved.colSpan) || 1));
+        const rowSpan = Math.max(1, Math.min(12, Number(saved.rowSpan) || 1));
+        const col = Math.max(1, Math.min(cols - colSpan + 1, Number(saved.col) || 1));
+        const row = Math.max(1, Number(saved.row) || 1);
+        if (row + rowSpan - 1 > rows) rows = Math.min(12, row + rowSpan - 1);
+        items.push({
+          nodeId: cid,
+          col,
+          row,
+          colSpan,
+          rowSpan: Math.min(rows, rowSpan),
+          view: String(saved.view || "").trim(),
+        });
+      }
+    }
+
+    for (const cid of ids) {
+      if (items.some((x) => x.nodeId === cid)) continue;
+      let found = null;
+      for (let r = 1; r <= rows && !found; r++) {
+        for (let c = 1; c <= cols && !found; c++) {
+          if (!occupied(c, r, 1, 1, items)) {
+            found = { nodeId: cid, col: c, row: r, colSpan: 1, rowSpan: 1, view: "" };
+          }
+        }
+      }
+      if (!found) {
+        rows = Math.min(12, rows + 1);
+        found = { nodeId: cid, col: 1, row: rows, colSpan: 1, rowSpan: 1, view: "" };
+      }
+      items.push(found);
+    }
+
+    return { cols, rows, items };
+  },
+
   _buildOverlayPanel(host, node, interactFn, opts = {}) {
     const ids = this.getOverlayWidgetIds(node, opts.workspace);
-    const layout = opts.layout || node.parameters?.layout || "column";
-    const rawView = String(opts.view || node.parameters?.view || "").trim();
-    const childView = rawView && rawView !== "auto" ? rawView : "";
 
     if (!opts.isOverlay) {
       const wrap = document.createElement("div");
@@ -364,42 +435,273 @@ const NodeWidgets = {
       return;
     }
 
+    const editing = Boolean(opts.editingGrid);
+    host.classList.toggle("is-editing-grid", editing);
+
+    const gridState = this._reconcileGridLayout(
+      ids,
+      opts.gridCols ?? node.parameters?.gridCols,
+      opts.gridRows ?? node.parameters?.gridRows,
+      opts.gridLayout ?? node.parameters?.gridLayout
+    );
+
+    const saveGrid = (nextCols, nextRows, nextItems) => {
+      const serialized = JSON.stringify(nextItems);
+      node.parameters = {
+        ...(node.parameters || {}),
+        gridCols: nextCols,
+        gridRows: nextRows,
+        gridLayout: serialized,
+      };
+      opts.onGridChanged?.({ gridCols: nextCols, gridRows: nextRows, gridLayout: serialized });
+    };
+
+    if (editing) {
+      const bar = document.createElement("div");
+      bar.className = "ov-grid-toolbar";
+
+      const mkStepper = (label, value, minV, maxV, onStep) => {
+        const grp = document.createElement("div");
+        grp.className = "ov-grid-stepper";
+        const lbl = document.createElement("span");
+        lbl.textContent = label;
+        const minus = document.createElement("button");
+        minus.type = "button";
+        minus.className = "mini-btn";
+        minus.textContent = "−";
+        minus.disabled = value <= minV;
+        minus.addEventListener("click", () => onStep(Math.max(minV, value - 1)));
+        const valEl = document.createElement("span");
+        valEl.className = "ov-grid-val";
+        valEl.textContent = String(value);
+        const plus = document.createElement("button");
+        plus.type = "button";
+        plus.className = "mini-btn";
+        plus.textContent = "+";
+        plus.disabled = value >= maxV;
+        plus.addEventListener("click", () => onStep(Math.min(maxV, value + 1)));
+        grp.append(lbl, minus, valEl, plus);
+        return grp;
+      };
+
+      const colsStep = mkStepper(t("ovgrid.cols"), gridState.cols, 1, 12, (nc) => {
+        const clamped = gridState.items.map((it) => {
+          const cs = Math.min(nc, it.colSpan);
+          const col = Math.min(nc - cs + 1, it.col);
+          return { ...it, col, colSpan: cs };
+        });
+        saveGrid(nc, gridState.rows, clamped);
+      });
+
+      const rowsStep = mkStepper(t("ovgrid.rows"), gridState.rows, 1, 12, (nr) => {
+        const clamped = gridState.items.map((it) => {
+          const rs = Math.min(nr, it.rowSpan);
+          const row = Math.min(nr - rs + 1, it.row);
+          return { ...it, row, rowSpan: rs };
+        });
+        saveGrid(gridState.cols, nr, clamped);
+      });
+
+      const doneBtn = document.createElement("button");
+      doneBtn.type = "button";
+      doneBtn.className = "mini-btn ov-grid-done";
+      doneBtn.textContent = `✓ ${t("ovgrid.done")}`;
+      doneBtn.addEventListener("click", () => opts.onToggleEditGrid?.(false));
+
+      bar.append(colsStep, rowsStep, doneBtn);
+      host.appendChild(bar);
+    }
+
     const grid = document.createElement("div");
-    grid.className = `ov-composite-grid layout-${layout}`;
+    grid.className = `ov-grid-container${editing ? " is-editing" : ""}`;
+    grid.style.gridTemplateColumns = `repeat(${gridState.cols}, minmax(0, 1fr))`;
+    grid.style.gridTemplateRows = `repeat(${gridState.rows}, minmax(0, 1fr))`;
     host.appendChild(grid);
 
-    if (ids.length === 0) {
-      grid.innerHTML = `<div class="cpanel-empty">${t("overlay.panelEmpty")}</div>`;
+    if (editing) {
+      for (let r = 1; r <= gridState.rows; r++) {
+        for (let c = 1; c <= gridState.cols; c++) {
+          const cell = document.createElement("div");
+          cell.className = "ov-grid-bg-cell";
+          cell.style.gridColumn = String(c);
+          cell.style.gridRow = String(r);
+          grid.appendChild(cell);
+        }
+      }
+    }
+
+    if (gridState.items.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "cpanel-empty ov-grid-empty";
+      empty.textContent = t("overlay.panelEmpty");
+      grid.appendChild(empty);
       return;
     }
 
+    const ghost = document.createElement("div");
+    ghost.className = "ov-grid-ghost";
+    ghost.style.display = "none";
+    grid.appendChild(ghost);
+
     const catalog = opts.catalog || this._catalog || [];
     const liveWidgets = opts.liveWidgets || {};
-    for (const cid of ids) {
-      const childNode = this._findWorkspaceNode(cid, opts.workspace);
+
+    const cellFromPoint = (clientX, clientY) => {
+      const rect = grid.getBoundingClientRect();
+      const relX = Math.max(0, Math.min(rect.width - 1, clientX - rect.left));
+      const relY = Math.max(0, Math.min(rect.height - 1, clientY - rect.top));
+      const col = Math.max(1, Math.min(gridState.cols, Math.floor((relX / Math.max(1, rect.width)) * gridState.cols) + 1));
+      const row = Math.max(1, Math.min(gridState.rows, Math.floor((relY / Math.max(1, rect.height)) * gridState.rows) + 1));
+      return { col, row };
+    };
+
+    for (const item of gridState.items) {
+      const childNode = this._findWorkspaceNode(item.nodeId, opts.workspace);
       const childDesc = childNode ? catalog.find((d) => d.typeId === childNode.typeId) : null;
       if (!childNode || !childDesc?.widgetKind) continue;
 
-      const slot = document.createElement("section");
-      slot.className = `ov-child-slot ov-kind-${childDesc.widgetKind}`;
-      const hdr = document.createElement("div");
-      hdr.className = "ov-child-title";
-      hdr.textContent = childNode.title || childDesc.displayName || cid;
-      slot.appendChild(hdr);
+      const variants = this.getViewVariants(childNode, childDesc);
+      const activeView = item.view || (variants[0]?.id ?? "");
 
-      const childWidget = this.create(childNode, childDesc, interactFn, {
+      const slot = document.createElement("section");
+      slot.className = `ov-grid-item ov-kind-${childDesc.widgetKind}`;
+      slot.style.gridColumn = `${item.col} / span ${item.colSpan}`;
+      slot.style.gridRow = `${item.row} / span ${item.rowSpan}`;
+
+      const itemBar = document.createElement("div");
+      itemBar.className = "ov-item-bar";
+
+      const titleEl = document.createElement("span");
+      titleEl.className = "ov-child-title";
+      titleEl.textContent = childNode.title || childDesc.displayName || item.nodeId;
+      itemBar.appendChild(titleEl);
+
+      let childWidget = null;
+      if (editing) {
+        itemBar.title = t("ovgrid.dragTip");
+        if (variants.length > 1) {
+          const sel = document.createElement("select");
+          sel.className = "ov-item-view";
+          sel.title = t("ovgrid.widgetViewTip");
+          for (const v of variants) {
+            const o = document.createElement("option");
+            o.value = v.id;
+            o.textContent = v.label;
+            if (v.id === activeView) o.selected = true;
+            sel.appendChild(o);
+          }
+          sel.addEventListener("pointerdown", (e) => e.stopPropagation());
+          sel.addEventListener("change", () => {
+            item.view = sel.value;
+            this.setViewOverride(childWidget, item.view);
+            saveGrid(gridState.cols, gridState.rows, gridState.items);
+          });
+          itemBar.appendChild(sel);
+        }
+
+        const spanBadge = document.createElement("span");
+        spanBadge.className = "ov-item-span";
+        spanBadge.textContent = `${item.colSpan}×${item.rowSpan}`;
+        itemBar.appendChild(spanBadge);
+
+        // Drag widget to another cell
+        itemBar.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0 || e.target.closest("select")) return;
+          e.preventDefault();
+          e.stopPropagation();
+          let nextCol = item.col;
+          let nextRow = item.row;
+          ghost.style.display = "block";
+          ghost.style.gridColumn = `${nextCol} / span ${item.colSpan}`;
+          ghost.style.gridRow = `${nextRow} / span ${item.rowSpan}`;
+          slot.classList.add("is-moving");
+
+          const onMove = (me) => {
+            const pt = cellFromPoint(me.clientX, me.clientY);
+            nextCol = Math.max(1, Math.min(gridState.cols - item.colSpan + 1, pt.col));
+            nextRow = Math.max(1, Math.min(gridState.rows - item.rowSpan + 1, pt.row));
+            ghost.style.gridColumn = `${nextCol} / span ${item.colSpan}`;
+            ghost.style.gridRow = `${nextRow} / span ${item.rowSpan}`;
+          };
+
+          const onUp = () => {
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            ghost.style.display = "none";
+            slot.classList.remove("is-moving");
+            if (nextCol !== item.col || nextRow !== item.row) {
+              item.col = nextCol;
+              item.row = nextRow;
+              saveGrid(gridState.cols, gridState.rows, gridState.items);
+            }
+          };
+
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onUp);
+        });
+      }
+
+      slot.appendChild(itemBar);
+
+      childWidget = this.create(childNode, childDesc, interactFn, {
         isOverlay: true,
         isCompositeChild: true,
-        view: childView,
-        onToggleView: opts.onToggleView,
+        view: activeView,
+        onToggleView: async () => {
+          if (variants.length < 2) return;
+          const idx = variants.findIndex((v) => v.id === (item.view || variants[0].id));
+          item.view = variants[(idx + 1) % variants.length].id;
+          this.setViewOverride(childWidget, item.view);
+          saveGrid(gridState.cols, gridState.rows, gridState.items);
+        },
       });
       if (childWidget) {
         slot.appendChild(childWidget);
-        grid.appendChild(slot);
-        if (liveWidgets[cid]) {
-          this._applyStateToHost(childWidget, cid, liveWidgets[cid]);
+        if (liveWidgets[item.nodeId]) {
+          this._applyStateToHost(childWidget, item.nodeId, liveWidgets[item.nodeId]);
         }
       }
+
+      if (editing) {
+        const resizer = document.createElement("div");
+        resizer.className = "ov-item-resize";
+        resizer.title = t("ovgrid.resizeTip");
+        resizer.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          let nextCs = item.colSpan;
+          let nextRs = item.rowSpan;
+          ghost.style.display = "block";
+          ghost.style.gridColumn = `${item.col} / span ${nextCs}`;
+          ghost.style.gridRow = `${item.row} / span ${nextRs}`;
+
+          const onMove = (me) => {
+            const pt = cellFromPoint(me.clientX, me.clientY);
+            nextCs = Math.max(1, Math.min(gridState.cols - item.col + 1, pt.col - item.col + 1));
+            nextRs = Math.max(1, Math.min(gridState.rows - item.row + 1, pt.row - item.row + 1));
+            ghost.style.gridColumn = `${item.col} / span ${nextCs}`;
+            ghost.style.gridRow = `${item.row} / span ${nextRs}`;
+          };
+
+          const onUp = () => {
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            ghost.style.display = "none";
+            if (nextCs !== item.colSpan || nextRs !== item.rowSpan) {
+              item.colSpan = nextCs;
+              item.rowSpan = nextRs;
+              saveGrid(gridState.cols, gridState.rows, gridState.items);
+            }
+          };
+
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onUp);
+        });
+        slot.appendChild(resizer);
+      }
+
+      grid.appendChild(slot);
     }
   },
 
@@ -456,6 +758,7 @@ const NodeWidgets = {
     for (const el of targets) {
       if (normalized) el.dataset.viewOverride = normalized;
       else delete el.dataset.viewOverride;
+      el.classList.toggle("is-vertical", normalized === "vertical");
       if (el._lastState && el.dataset.widgetNodeId) {
         this._applyStateToHost(el, el.dataset.widgetNodeId, el._lastState);
       }
@@ -495,21 +798,48 @@ const NodeWidgets = {
         readout.textContent = `${state.value}${state.unit ?? ""}`;
       }
     } else if (kind === "vu-meter") {
+      const isVert = host.dataset.viewOverride === "vertical";
+      host.classList.toggle("is-vertical", isVert);
+
       const left = Math.max(0, Math.min(100, Number(state.left ?? state.level ?? 0)));
       const right = Math.max(0, Math.min(100, Number(state.right ?? state.level ?? 0)));
       const peak = Math.max(0, Math.min(100, Number(state.peak ?? left)));
+      const showPeak = state.showPeak !== false;
+      const hasSetpoint = state.setpoint !== null && state.setpoint !== undefined && state.showSetpoint !== false;
+      const sp = hasSetpoint ? Math.max(0, Math.min(100, Number(state.setpoint))) : 0;
 
       const fillL = host.querySelector(".vu-left");
       const fillR = host.querySelector(".vu-right");
       const peakL = host.querySelector(".vu-peak");
       const peakR = host.querySelector(".vu-peak-r");
+      const spL = host.querySelector(".vu-setpoint");
+      const spR = host.querySelector(".vu-setpoint-r");
+      const spBadge = host.querySelector(".vu-sp-badge");
       const srcEl = host.querySelector(".vu-source");
       const readEl = host.querySelector(".vu-readout");
 
-      if (fillL) fillL.style.width = `${left}%`;
-      if (fillR) fillR.style.width = `${right}%`;
-      if (peakL) peakL.style.left = `${peak}%`;
-      if (peakR) peakR.style.left = `${peak}%`;
+      if (isVert) {
+        if (fillL) { fillL.style.height = `${left}%`; fillL.style.width = ""; }
+        if (fillR) { fillR.style.height = `${right}%`; fillR.style.width = ""; }
+        if (peakL) { peakL.style.bottom = `${peak}%`; peakL.style.left = ""; peakL.style.display = showPeak ? "" : "none"; }
+        if (peakR) { peakR.style.bottom = `${peak}%`; peakR.style.left = ""; peakR.style.display = showPeak ? "" : "none"; }
+        if (spL) { spL.style.display = hasSetpoint ? "" : "none"; spL.style.bottom = `${sp}%`; spL.style.left = ""; }
+        if (spR) { spR.style.display = hasSetpoint ? "" : "none"; spR.style.bottom = `${sp}%`; spR.style.left = ""; }
+      } else {
+        if (fillL) { fillL.style.width = `${left}%`; fillL.style.height = ""; }
+        if (fillR) { fillR.style.width = `${right}%`; fillR.style.height = ""; }
+        if (peakL) { peakL.style.left = `${peak}%`; peakL.style.bottom = ""; peakL.style.display = showPeak ? "" : "none"; }
+        if (peakR) { peakR.style.left = `${peak}%`; peakR.style.bottom = ""; peakR.style.display = showPeak ? "" : "none"; }
+        if (spL) { spL.style.display = hasSetpoint ? "" : "none"; spL.style.left = `${sp}%`; spL.style.bottom = ""; }
+        if (spR) { spR.style.display = hasSetpoint ? "" : "none"; spR.style.left = `${sp}%`; spR.style.bottom = ""; }
+      }
+      if (spBadge) {
+        spBadge.style.display = hasSetpoint ? "" : "none";
+        if (hasSetpoint) {
+          const spRaw = state.setpointRaw ?? sp;
+          spBadge.textContent = `⌖ ${spRaw}${state.unit ?? "%"}`;
+        }
+      }
       if (srcEl) srcEl.textContent = state.source || "Signal";
       if (readEl) {
         readEl.textContent = state.db !== null && state.db !== undefined
@@ -690,8 +1020,9 @@ const NodeWidgets = {
       host._node.parameters = {
         ...(host._node.parameters || {}),
         widgetNodeIds: Array.isArray(state.widgetNodeIds) ? state.widgetNodeIds.join(", ") : (host._node.parameters?.widgetNodeIds || ""),
-        layout: state.layout || host._node.parameters?.layout || "column",
-        view: state.view || host._node.parameters?.view || "auto",
+        gridCols: state.gridCols ?? host._node.parameters?.gridCols ?? 4,
+        gridRows: state.gridRows ?? host._node.parameters?.gridRows ?? 3,
+        gridLayout: typeof state.gridLayout === "string" ? state.gridLayout : (host._node.parameters?.gridLayout || ""),
       };
     }
     if (!opts.isOverlay) {

@@ -15,7 +15,7 @@ public sealed class VuMeterNode : NodeBase
         DisplayName = "VU Meter",
         Category = "Controls",
         Color = "#059669",
-        Description = "Live visual audio or level meter with peak hold and optional source filtering.",
+        Description = "Live visual audio or level meter with peak hold, optional setpoint marker, and source filtering.",
         WidgetKind = "vu-meter",
         Inputs =
         [
@@ -27,6 +27,14 @@ public sealed class VuMeterNode : NodeBase
                 DataType = PortDataType.Number,
                 Description = "Incoming numeric level measurement.",
             },
+            new PortDefinition
+            {
+                Id = "setpoint",
+                Label = "Setpoint",
+                Direction = PortDirection.Input,
+                DataType = PortDataType.Number,
+                Description = "Target setpoint/threshold value shown as a marker on the meter without altering the live level.",
+            },
         ],
         Outputs =
         [
@@ -36,7 +44,7 @@ public sealed class VuMeterNode : NodeBase
                 Label = "Pass-through",
                 Direction = PortDirection.Output,
                 DataType = PortDataType.Number,
-                Description = "Forwards matching messages downstream.",
+                Description = "Forwards matching level messages downstream.",
             },
         ],
         Parameters =
@@ -74,59 +82,92 @@ public sealed class VuMeterNode : NodeBase
                 DefaultValue = "%",
                 Inline = false,
             },
+            new ParameterDefinition
+            {
+                Key = "showPeak",
+                Label = "Show Peak Hold",
+                Kind = ParameterKind.Boolean,
+                DefaultValue = true,
+                Inline = false,
+            },
+            new ParameterDefinition
+            {
+                Key = "showSetpoint",
+                Label = "Show Setpoint Marker",
+                Kind = ParameterKind.Boolean,
+                DefaultValue = true,
+                Inline = false,
+            },
         ],
     };
 
-    private readonly object _peakLock = new();
+    private readonly object _stateLock = new();
     private double _peak;
     private DateTimeOffset _peakSetAt;
     private DateTimeOffset _lastUpdateAt;
+    private double _level;
+    private double _left;
+    private double _right;
+    private double? _db;
+    private double _raw;
+    private string _source = string.Empty;
+    private double? _setpoint;
+    private double? _setpointRaw;
 
     public override NodeTypeDescriptor Descriptor => TypeDescriptor;
+    public override bool SupportsHotReload => true;
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
-        lock (_peakLock)
+        lock (_stateLock)
         {
             _peak = 0;
             _peakSetAt = DateTimeOffset.UtcNow;
             _lastUpdateAt = _peakSetAt;
+            _level = 0;
+            _left = 0;
+            _right = 0;
+            _db = null;
+            _raw = 0;
+            _source = string.Empty;
+            _setpoint = null;
+            _setpointRaw = null;
         }
 
-        var unit = GetString("unit", "%");
-        PublishWidgetState(new
-        {
-            level = 0.0,
-            left = 0.0,
-            right = 0.0,
-            peak = 0.0,
-            db = (double?)null,
-            raw = 0.0,
-            unit,
-            source = string.Empty,
-        });
+        PublishCurrentState();
+        return Task.CompletedTask;
+    }
 
+    public override Task OnParametersUpdatedAsync(CancellationToken cancellationToken)
+    {
+        PublishCurrentState();
         return Task.CompletedTask;
     }
 
     public override async Task OnInputAsync(string inputPortId, FlowMessage message, CancellationToken cancellationToken)
     {
+        if (!NumericPayloadHelper.TryExtractDouble(message.Payload, out var val))
+            return;
+
+        if (string.Equals(inputPortId, "setpoint", StringComparison.Ordinal))
+        {
+            var spPercent = NormalizePercent(val);
+            lock (_stateLock)
+            {
+                _setpoint = Math.Round(spPercent, 1);
+                _setpointRaw = val;
+            }
+            PublishCurrentState();
+            return;
+        }
+
         var inputName = TryGetStringProperty(message.Properties, "inputName");
         var sourceFilter = GetString("sourceFilter", "").Trim();
         if (!string.IsNullOrEmpty(sourceFilter) && !MatchesFilter(sourceFilter, inputName, message.Topic))
             return;
 
-        if (!NumericPayloadHelper.TryExtractDouble(message.Payload, out var val))
-            return;
-
-        var min = GetNumber("min", 0);
-        var max = GetNumber("max", 100);
         var unit = GetString("unit", "%");
-
-        var span = max - min;
-        var percent = Math.Abs(span) < 1e-12
-            ? (val >= max ? 100.0 : 0.0)
-            : Math.Clamp((val - min) / span * 100.0, 0.0, 100.0);
+        var percent = NormalizePercent(val);
 
         var left = TryGetDoubleProperty(message.Properties, "leftPercent", out var leftVal)
             ? Math.Clamp(leftVal, 0.0, 100.0)
@@ -141,17 +182,18 @@ public sealed class VuMeterNode : NodeBase
         var peak = UpdatePeakHold(percent);
         var source = !string.IsNullOrEmpty(inputName) ? inputName : (message.Topic ?? string.Empty);
 
-        PublishWidgetState(new
+        lock (_stateLock)
         {
-            level = Math.Round(percent, 1),
-            left = Math.Round(left, 1),
-            right = Math.Round(right, 1),
-            peak,
-            db,
-            raw = val,
-            unit,
-            source,
-        });
+            _level = Math.Round(percent, 1);
+            _left = Math.Round(left, 1);
+            _right = Math.Round(right, 1);
+            _peak = peak;
+            _db = db;
+            _raw = val;
+            _source = source;
+        }
+
+        PublishCurrentState();
 
         var status = db.HasValue
             ? $"{db.Value.ToString("0.0", CultureInfo.InvariantCulture)} dB"
@@ -161,10 +203,49 @@ public sealed class VuMeterNode : NodeBase
         await EmitAsync("out", message.Clone(), cancellationToken);
     }
 
+    private double NormalizePercent(double val)
+    {
+        var min = GetNumber("min", 0);
+        var max = GetNumber("max", 100);
+        var span = max - min;
+        return Math.Abs(span) < 1e-12
+            ? (val >= max ? 100.0 : 0.0)
+            : Math.Clamp((val - min) / span * 100.0, 0.0, 100.0);
+    }
+
+    private void PublishCurrentState()
+    {
+        var unit = GetString("unit", "%");
+        var showPeak = GetBool("showPeak", true);
+        var showSetpoint = GetBool("showSetpoint", true);
+
+        object payload;
+        lock (_stateLock)
+        {
+            payload = new
+            {
+                level = _level,
+                left = _left,
+                right = _right,
+                peak = _peak,
+                db = _db,
+                raw = _raw,
+                unit,
+                source = _source,
+                setpoint = _setpoint,
+                setpointRaw = _setpointRaw,
+                showPeak,
+                showSetpoint,
+            };
+        }
+
+        PublishWidgetState(payload);
+    }
+
     private double UpdatePeakHold(double percent)
     {
         var now = DateTimeOffset.UtcNow;
-        lock (_peakLock)
+        lock (_stateLock)
         {
             if (percent >= _peak)
             {

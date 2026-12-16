@@ -10,18 +10,15 @@
     const s = String(v || "").trim().toLowerCase();
     return !s || s === "auto" ? "" : s;
   };
-  const normalizeLayout = (l) => {
-    const s = String(l || "").trim().toLowerCase();
-    return s === "column" || s === "row" || s === "grid" ? s : "";
-  };
 
   let view = normalizeView(params.get("view"));
-  let layout = normalizeLayout(params.get("layout"));
+  let editingGrid = false;
 
   const titleEl = document.getElementById("overlay-title");
   const connEl = document.getElementById("overlay-conn");
   const contentEl = document.getElementById("overlay-content");
   const viewSelect = document.getElementById("ov-view-select");
+  const editGridBtn = document.getElementById("ov-edit-grid");
   const topBtn = document.getElementById("ov-topmost");
   const autoBtn = document.getElementById("ov-autopop");
   const closeBtn = document.getElementById("ov-close");
@@ -36,8 +33,7 @@
     if (currentLang) next.set("lang", currentLang);
     if (view) next.set("view", view);
     else next.delete("view");
-    if (layout) next.set("layout", layout);
-    else next.delete("layout");
+    next.delete("layout");
     const qs = next.toString();
     history.replaceState(null, "", qs ? `${location.pathname}?${qs}` : location.pathname);
   }
@@ -45,6 +41,9 @@
   function syncButtons() {
     topBtn.classList.toggle("is-active", topMost);
     autoBtn.classList.toggle("is-active", autoPopup);
+    if (editGridBtn) {
+      editGridBtn.classList.toggle("is-active", editingGrid);
+    }
     if (viewSelect && availableVariants.length > 1) {
       const hasCurrent = availableVariants.some((v) => v.id === view);
       viewSelect.value = hasCurrent ? view : availableVariants[0].id;
@@ -58,6 +57,10 @@
   closeBtn.textContent = "✕";
   closeBtn.title = t("overlay.hideTip");
   if (viewSelect) viewSelect.title = t("overlay.viewTip");
+  if (editGridBtn) {
+    editGridBtn.textContent = `✎ ${t("ovgrid.edit")}`;
+    editGridBtn.title = t("ovgrid.editTip");
+  }
 
   if (!nodeId) {
     contentEl.innerHTML = `<div class="cpanel-empty">${t("overlay.missingNode")}</div>`;
@@ -78,7 +81,6 @@
     if (typeof winStatus.topMost === "boolean") topMost = winStatus.topMost;
     if (typeof winStatus.autoPopup === "boolean") autoPopup = winStatus.autoPopup;
     if (!view && winStatus.view) view = normalizeView(winStatus.view);
-    if (!layout && winStatus.layout) layout = normalizeLayout(winStatus.layout);
   } else if (ovStatus) {
     if (typeof ovStatus.topMost === "boolean") topMost = ovStatus.topMost;
     if (typeof ovStatus.autoPopup === "boolean") autoPopup = ovStatus.autoPopup;
@@ -103,6 +105,10 @@
   titleEl.textContent = baseTitle;
   document.title = `${baseTitle} — NaSeqMen`;
 
+  if (desc.widgetKind === "overlay-panel" && editGridBtn) {
+    editGridBtn.style.display = "inline-flex";
+  }
+
   let currentWidget = null;
   const cachedWidgetStates = { ...(liveState?.widgets || {}) };
 
@@ -112,7 +118,6 @@
       nodeId,
       windowId,
       view,
-      layout,
       topMost,
       autoPopup,
       skipReload,
@@ -120,7 +125,7 @@
   };
 
   const syncViewSelector = () => {
-    availableVariants = NodeWidgets.getViewVariants(targetNode, desc, { workspace, catalog });
+    availableVariants = NodeWidgets.getViewVariants(targetNode, desc);
     if (!viewSelect) return;
     if (availableVariants.length > 1) {
       viewSelect.innerHTML = "";
@@ -150,10 +155,19 @@
       {
         isOverlay: true,
         view,
-        layout,
         workspace,
         catalog,
         liveWidgets: cachedWidgetStates,
+        editingGrid,
+        onToggleEditGrid: (next) => {
+          editingGrid = typeof next === "boolean" ? next : !editingGrid;
+          renderWidget();
+        },
+        onGridChanged: async (patch) => {
+          targetNode.parameters = { ...(targetNode.parameters || {}), ...patch };
+          renderWidget();
+          await Api.updateNodeParameters(nodeId, patch, false);
+        },
         onToggleView: async () => {
           const concrete = availableVariants.filter((v) => v.id !== "");
           if (concrete.length >= 2) {
@@ -183,15 +197,18 @@
 
   renderWidget();
 
+  if (editGridBtn) {
+    editGridBtn.addEventListener("click", () => {
+      editingGrid = !editingGrid;
+      renderWidget();
+    });
+  }
+
   if (viewSelect) {
     viewSelect.addEventListener("change", async () => {
       view = normalizeView(viewSelect.value);
       syncButtons();
-      if (desc.widgetKind === "overlay-panel") {
-        renderWidget();
-      } else {
-        NodeWidgets.setViewOverride(currentWidget, view);
-      }
+      NodeWidgets.setViewOverride(currentWidget, view);
       await persistWindowState(true);
     });
   }
@@ -220,15 +237,23 @@
         NodeWidgets.applyState(eid, evt.data.state);
 
         if (eid === nodeId && desc.widgetKind === "overlay-panel") {
+          const st = evt.data.state;
           const prevIds = NodeWidgets._parseWidgetIds(targetNode.parameters?.widgetNodeIds).join(",");
-          const nextIds = Array.isArray(evt.data.state.widgetNodeIds) ? evt.data.state.widgetNodeIds.join(",") : prevIds;
-          const nextLayout = evt.data.state.layout || targetNode.parameters?.layout;
-          if (prevIds !== nextIds || (!layout && nextLayout !== targetNode.parameters?.layout)) {
+          const nextIds = Array.isArray(st.widgetNodeIds) ? st.widgetNodeIds.join(",") : prevIds;
+          const prevCols = Number(targetNode.parameters?.gridCols ?? 4);
+          const nextCols = Number(st.gridCols ?? prevCols);
+          const prevRows = Number(targetNode.parameters?.gridRows ?? 3);
+          const nextRows = Number(st.gridRows ?? prevRows);
+          const prevGrid = String(targetNode.parameters?.gridLayout || "");
+          const nextGrid = typeof st.gridLayout === "string" ? st.gridLayout : prevGrid;
+
+          if (prevIds !== nextIds || prevCols !== nextCols || prevRows !== nextRows || prevGrid !== nextGrid) {
             targetNode.parameters = {
               ...(targetNode.parameters || {}),
               widgetNodeIds: nextIds,
-              layout: nextLayout,
-              view: evt.data.state.view || targetNode.parameters?.view,
+              gridCols: nextCols,
+              gridRows: nextRows,
+              gridLayout: nextGrid,
             };
             renderWidget();
           }
