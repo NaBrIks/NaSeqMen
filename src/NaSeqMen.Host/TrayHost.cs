@@ -238,12 +238,19 @@ internal sealed class TrayHost : IDisposable
         private readonly Action _requestExit;
         private readonly Action _onDeactivated;
 
+        private readonly FlowLayoutPanel _root;
+        private readonly Panel _headerPanel;
+        private readonly Label _brandLabel;
         private readonly Label _statusLabel;
         private readonly Label _statsLabel;
         private readonly Button _pauseBtn;
         private readonly Panel _overlaysHeader;
         private readonly Button _hideAllBtn;
         private readonly FlowLayoutPanel _overlaysList;
+        private readonly Panel _footer;
+        private readonly int _panelWidth;
+        private readonly int _innerWidth;
+        private readonly float _dpiScale;
 
         public TrayMiniPanel(
             FlowEngine engine,
@@ -263,114 +270,126 @@ internal sealed class TrayHost : IDisposable
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             TopMost = true;
-            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoScaleMode = AutoScaleMode.None;
             StartPosition = FormStartPosition.Manual;
             KeyPreview = true;
             BackColor = Color.FromArgb(20, 24, 31);
             ForeColor = Color.FromArgb(226, 232, 240);
-            Padding = new Padding(12);
-            Width = 316;
 
-            var root = new TableLayoutPanel
+            _dpiScale = Math.Max(1f, DeviceDpi / 96f);
+            var pad = S(16);
+            _panelWidth = S(400);
+            _innerWidth = _panelWidth - pad * 2;
+            Padding = new Padding(pad);
+
+            _root = new FlowLayoutPanel
             {
-                Dock = DockStyle.Fill,
-                ColumnCount = 1,
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Location = new Point(pad, pad),
+                MaximumSize = new Size(_innerWidth, 0),
+                MinimumSize = new Size(_innerWidth, 0),
                 Margin = Padding.Empty,
                 Padding = Padding.Empty,
             };
-            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
-            // Header row
-            var header = new TableLayoutPanel
+            // Header bar (Brand + Status badge on left, Pause button on right)
+            _headerPanel = new Panel
             {
-                Dock = DockStyle.Top,
-                ColumnCount = 2,
-                AutoSize = true,
-                Margin = new Padding(0, 0, 0, 6),
-            };
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-
-            var titleStack = new FlowLayoutPanel
-            {
-                FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
-                AutoSize = true,
-                Margin = Padding.Empty,
+                Width = _innerWidth,
+                Height = S(36),
+                Margin = new Padding(0, 0, 0, S(6)),
             };
 
-            var brand = new Label
+            _brandLabel = new Label
             {
                 Text = "NaSeqMen",
-                Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 11f, FontStyle.Bold),
                 ForeColor = Color.White,
                 AutoSize = true,
-                Margin = new Padding(0, 2, 8, 0),
+                Location = new Point(0, S(4)),
             };
 
             _statusLabel = new Label
             {
                 AutoSize = true,
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                Padding = new Padding(6, 2, 6, 2),
-                Margin = new Padding(0, 2, 0, 0),
+                Padding = new Padding(S(8), S(3), S(8), S(3)),
             };
 
-            titleStack.Controls.Add(brand);
-            titleStack.Controls.Add(_statusLabel);
-
-            _pauseBtn = CreateFlatButton("", 76, 26);
+            _pauseBtn = CreateFlatButton("", S(96), S(32));
+            _pauseBtn.Dock = DockStyle.Right;
             _pauseBtn.Click += async (_, _) =>
             {
                 await _togglePause();
                 RefreshContent();
             };
 
-            header.Controls.Add(titleStack, 0, 0);
-            header.Controls.Add(_pauseBtn, 1, 0);
+            _headerPanel.Controls.Add(_brandLabel);
+            _headerPanel.Controls.Add(_statusLabel);
+            _headerPanel.Controls.Add(_pauseBtn);
+            _brandLabel.SizeChanged += (_, _) =>
+            {
+                _statusLabel.Location = new Point(_brandLabel.Right + S(10), S(5));
+            };
 
             _statsLabel = new Label
             {
-                AutoSize = true,
+                Width = _innerWidth,
+                Height = S(22),
                 Font = new Font("Segoe UI", 8.5f),
                 ForeColor = Color.FromArgb(148, 163, 184),
-                Margin = new Padding(0, 0, 0, 10),
+                TextAlign = ContentAlignment.MiddleLeft,
+                Margin = new Padding(0, 0, 0, S(10)),
+            };
+
+            var divider = new Panel
+            {
+                Width = _innerWidth,
+                Height = 1,
+                BackColor = Color.FromArgb(41, 50, 66),
+                Margin = new Padding(0, 0, 0, S(10)),
             };
 
             // Overlays section header
             _overlaysHeader = new Panel
             {
-                Height = 20,
-                Dock = DockStyle.Top,
-                Margin = new Padding(0, 0, 0, 4),
+                Width = _innerWidth,
+                Height = S(26),
+                Margin = new Padding(0, 0, 0, S(6)),
             };
             var ovCaption = new Label
             {
                 Text = "OVERLAYS",
-                Font = new Font("Segoe UI", 7.8f, FontStyle.Bold),
+                Dock = DockStyle.Left,
+                Width = S(160),
+                Font = new Font("Segoe UI", 8f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(148, 163, 184),
-                AutoSize = true,
-                Location = new Point(0, 3),
+                TextAlign = ContentAlignment.MiddleLeft,
             };
             _hideAllBtn = new Button
             {
                 Text = "Hide all",
-                AutoSize = true,
+                Dock = DockStyle.Right,
+                Width = S(84),
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 8f),
+                Font = new Font("Segoe UI", 8.5f),
                 ForeColor = Color.FromArgb(147, 197, 253),
                 BackColor = Color.Transparent,
                 Cursor = Cursors.Hand,
-                Dock = DockStyle.Right,
-                Padding = new Padding(4, 0, 4, 0),
+                TextAlign = ContentAlignment.MiddleRight,
             };
             _hideAllBtn.FlatAppearance.BorderSize = 0;
             _hideAllBtn.Click += (_, _) =>
             {
                 _overlay.Close();
-                RefreshContent();
+                BeginInvoke(new Action(() =>
+                {
+                    if (!IsDisposed && Visible)
+                        RefreshContent();
+                }));
             };
             _overlaysHeader.Controls.Add(_hideAllBtn);
             _overlaysHeader.Controls.Add(ovCaption);
@@ -381,35 +400,36 @@ internal sealed class TrayHost : IDisposable
                 WrapContents = false,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Dock = DockStyle.Top,
-                Margin = new Padding(0, 0, 0, 10),
+                MaximumSize = new Size(_innerWidth, 0),
+                MinimumSize = new Size(_innerWidth, 0),
+                Margin = new Padding(0, 0, 0, S(10)),
+                Padding = Padding.Empty,
             };
 
-            // Footer row
-            var footer = new TableLayoutPanel
+            // Footer bar (Open Editor on left filling space, Exit on right)
+            _footer = new Panel
             {
-                Dock = DockStyle.Top,
-                ColumnCount = 2,
-                AutoSize = true,
-                Margin = new Padding(0, 4, 0, 0),
+                Width = _innerWidth,
+                Height = S(38),
+                Margin = new Padding(0, S(4), 0, 0),
             };
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-            var openEditorBtn = CreateFlatButton("Open Editor ↗", 190, 30);
+            var openEditorBtn = CreateFlatButton("Open Editor ↗", S(200), S(38));
             openEditorBtn.Dock = DockStyle.Fill;
             openEditorBtn.BackColor = Color.FromArgb(30, 58, 108);
             openEditorBtn.ForeColor = Color.FromArgb(224, 242, 254);
             openEditorBtn.FlatAppearance.BorderColor = Color.FromArgb(59, 130, 246);
-            openEditorBtn.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-            openEditorBtn.Margin = new Padding(0, 0, 6, 0);
+            openEditorBtn.Font = new Font("Segoe UI", 9.2f, FontStyle.Bold);
             openEditorBtn.Click += (_, _) =>
             {
                 Hide();
                 _openEditor();
             };
 
-            var exitBtn = CreateFlatButton("Exit", 72, 30);
+            var spacer = new Panel { Dock = DockStyle.Right, Width = S(8) };
+
+            var exitBtn = CreateFlatButton("Exit", S(88), S(38));
+            exitBtn.Dock = DockStyle.Right;
             exitBtn.ForeColor = Color.FromArgb(252, 165, 165);
             exitBtn.Click += (_, _) =>
             {
@@ -417,16 +437,18 @@ internal sealed class TrayHost : IDisposable
                 _requestExit();
             };
 
-            footer.Controls.Add(openEditorBtn, 0, 0);
-            footer.Controls.Add(exitBtn, 1, 0);
+            _footer.Controls.Add(openEditorBtn);
+            _footer.Controls.Add(spacer);
+            _footer.Controls.Add(exitBtn);
 
-            root.Controls.Add(header);
-            root.Controls.Add(_statsLabel);
-            root.Controls.Add(_overlaysHeader);
-            root.Controls.Add(_overlaysList);
-            root.Controls.Add(footer);
+            _root.Controls.Add(_headerPanel);
+            _root.Controls.Add(_statsLabel);
+            _root.Controls.Add(divider);
+            _root.Controls.Add(_overlaysHeader);
+            _root.Controls.Add(_overlaysList);
+            _root.Controls.Add(_footer);
 
-            Controls.Add(root);
+            Controls.Add(_root);
 
             Deactivate += (_, _) =>
             {
@@ -440,10 +462,12 @@ internal sealed class TrayHost : IDisposable
             };
         }
 
+        private int S(int px) => Math.Max(1, (int)Math.Round(px * _dpiScale));
+
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            using var pen = new Pen(Color.FromArgb(56, 68, 88), 1f);
+            using var pen = new Pen(Color.FromArgb(62, 75, 98), 1f);
             e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
         }
 
@@ -461,15 +485,19 @@ internal sealed class TrayHost : IDisposable
         public void RefreshContent()
         {
             SuspendLayout();
+            _root.SuspendLayout();
+
             var paused = _engine.IsPaused;
             _statusLabel.Text = paused ? "⏸ Paused" : "● Running";
             _statusLabel.BackColor = paused ? Color.FromArgb(69, 44, 16) : Color.FromArgb(15, 58, 44);
             _statusLabel.ForeColor = paused ? Color.FromArgb(251, 191, 36) : Color.FromArgb(110, 231, 183);
+            _statusLabel.PerformLayout();
+            _statusLabel.Location = new Point(_brandLabel.Right + S(10), Math.Max(0, (_headerPanel.Height - _statusLabel.Height) / 2));
             _pauseBtn.Text = paused ? "Resume" : "Pause";
 
             var flowCount = _engine.CurrentWorkspace.Flows.Count(f => f.Enabled);
             var runningCount = _engine.GetRunningNodeIds().Count();
-            _statsLabel.Text = $"{flowCount} active flows · {runningCount} running nodes · double-click tray for browser";
+            _statsLabel.Text = $"{flowCount} active flows · {runningCount} nodes · 2x click tray → browser";
 
             _overlaysList.Controls.Clear();
             var targets = _overlay.ListTrayTargets();
@@ -481,21 +509,22 @@ internal sealed class TrayHost : IDisposable
                 _overlaysList.Controls.Add(new Label
                 {
                     Text = "No overlay panels configured",
-                    AutoSize = true,
+                    Width = _innerWidth,
+                    Height = S(26),
                     ForeColor = Color.FromArgb(100, 116, 139),
-                    Font = new Font("Segoe UI", 8.5f),
-                    Margin = new Padding(0, 2, 0, 2),
+                    Font = new Font("Segoe UI", 8.8f),
+                    TextAlign = ContentAlignment.MiddleLeft,
                 });
             }
             else
             {
-                var btnWidth = ClientSize.Width - Padding.Horizontal;
                 foreach (var target in targets)
                 {
-                    var btn = CreateFlatButton($"{(target.IsOpen ? "●" : "○")}  {target.Title}", btnWidth, 30);
+                    var btn = CreateFlatButton($"{(target.IsOpen ? "●" : "○")}  {target.Title}", _innerWidth, S(38));
                     btn.TextAlign = ContentAlignment.MiddleLeft;
-                    btn.Padding = new Padding(8, 0, 8, 0);
-                    btn.Margin = new Padding(0, 0, 0, 4);
+                    btn.Font = new Font("Segoe UI", 9.2f);
+                    btn.Padding = new Padding(S(12), 0, S(12), 0);
+                    btn.Margin = new Padding(0, 0, 0, S(6));
                     if (target.IsOpen)
                     {
                         btn.BackColor = Color.FromArgb(22, 42, 66);
@@ -505,7 +534,7 @@ internal sealed class TrayHost : IDisposable
                     else
                     {
                         btn.BackColor = Color.FromArgb(28, 33, 43);
-                        btn.ForeColor = Color.FromArgb(180, 192, 208);
+                        btn.ForeColor = Color.FromArgb(196, 206, 220);
                         btn.FlatAppearance.BorderColor = Color.FromArgb(48, 56, 70);
                     }
 
@@ -522,9 +551,12 @@ internal sealed class TrayHost : IDisposable
                 }
             }
 
+            _root.ResumeLayout(true);
             ResumeLayout(true);
-            var pref = PreferredSize;
-            ClientSize = new Size(Math.Max(Width, 316), Math.Max(140, pref.Height));
+
+            var rootPref = _root.GetPreferredSize(new Size(_innerWidth, 0));
+            var totalH = Padding.Vertical + rootPref.Height + S(2);
+            ClientSize = new Size(_panelWidth, Math.Max(S(180), totalH));
         }
 
         private static Button CreateFlatButton(string text, int width, int height)
@@ -537,9 +569,10 @@ internal sealed class TrayHost : IDisposable
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(30, 36, 47),
                 ForeColor = Color.FromArgb(226, 232, 240),
-                Font = new Font("Segoe UI", 8.8f),
+                Font = new Font("Segoe UI", 9f),
                 Cursor = Cursors.Hand,
                 Margin = Padding.Empty,
+                UseCompatibleTextRendering = false,
             };
             btn.FlatAppearance.BorderSize = 1;
             btn.FlatAppearance.BorderColor = Color.FromArgb(54, 65, 82);
