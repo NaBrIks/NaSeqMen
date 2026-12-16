@@ -30,10 +30,6 @@
 
       <div class="topbar-actions">
         <button class="btn-deploy" id="btn-deploy" data-i18n="action.deploy">Deploy</button>
-        <button class="icon-btn appearance-trigger" type="button" id="btn-appearance" popovertarget="appearance-panel"
-                data-i18n-label="appearance.title" data-i18n-tooltip="appearance.title">
-          <i class="ti ti-settings" aria-hidden="true"></i>
-        </button>
       </div>
 
       <section class="appearance-panel" id="appearance-panel" popover role="region" data-i18n-label="appearance.title">
@@ -102,13 +98,22 @@
           <div class="nodes-layer" id="nodes-layer"></div>
         </div>
         <div class="marquee-box" id="marquee-box" style="display:none;"></div>
-        <div class="canvas-hint" id="canvas-hint" data-i18n="canvas.hint">
-          Drag nodes from palette · Drag socket to connect · Wheel to zoom · Drag background to pan · Del to remove
-        </div>
         <div class="canvas-zoom-hud corner-bottom-left" id="canvas-zoom-hud">
           <button class="zoom-hud-grip" type="button" id="zoom-hud-grip" data-i18n-label="appearance.zoomHudDrag" data-i18n-tooltip="appearance.zoomHudDrag">
-            <i class="ti ti-grip-vertical" aria-hidden="true"></i>
+            <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true">
+              <circle cx="2.5" cy="2.5" r="1.35" />
+              <circle cx="7.5" cy="2.5" r="1.35" />
+              <circle cx="2.5" cy="7" r="1.35" />
+              <circle cx="7.5" cy="7" r="1.35" />
+              <circle cx="2.5" cy="11.5" r="1.35" />
+              <circle cx="7.5" cy="11.5" r="1.35" />
+            </svg>
           </button>
+          <button class="icon-btn appearance-trigger" type="button" id="btn-appearance" popovertarget="appearance-panel"
+                  data-i18n-label="appearance.title" data-i18n-tooltip="appearance.title">
+            <i class="ti ti-settings" aria-hidden="true"></i>
+          </button>
+          <span class="zoom-hud-sep" aria-hidden="true"></span>
           <div class="zoom-group" role="group" data-i18n-label="appearance.zoom">
             <button class="icon-btn" type="button" id="btn-zoom-out" data-i18n-label="appearance.zoomOut" data-i18n-tooltip="appearance.zoomOut">
               <i class="ti ti-zoom-out" aria-hidden="true"></i>

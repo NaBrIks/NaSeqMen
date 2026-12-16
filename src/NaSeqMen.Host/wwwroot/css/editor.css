@@ -452,37 +452,27 @@ html, body, #app {
   z-index: 50;
 }
 
-.canvas-hint {
-  position: absolute;
-  bottom: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 11px;
-  color: var(--text-dim);
-  pointer-events: none;
-  background: rgba(24, 26, 31, 0.78);
-  padding: 3px 10px;
-  border-radius: 4px;
-  white-space: nowrap;
-  max-width: calc(100% - 320px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .canvas-zoom-hud {
   position: absolute;
   z-index: 25;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 2px 4px;
-  background: rgba(24, 27, 34, 0.88);
+  gap: 3px;
+  padding: 3px 5px;
+  background: rgba(24, 27, 34, 0.9);
   backdrop-filter: blur(8px);
   border: 1px solid #353c49;
   border-radius: 7px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
   transition: left 0.18s cubic-bezier(0.22, 1, 0.36, 1), top 0.18s cubic-bezier(0.22, 1, 0.36, 1);
   user-select: none;
+}
+
+.zoom-hud-sep {
+  width: 1px;
+  height: 16px;
+  background: #353c49;
+  margin: 0 1px;
 }
 
 .canvas-zoom-hud.is-dragging {

@@ -283,26 +283,32 @@ internal sealed class OverlayWindowManager : IDisposable
 
         _uiSync.Post(_ =>
         {
-            List<OverlayForm> forms = [];
+            List<OverlayWindowInstance> toHide = [];
             lock (_stateLock)
             {
                 if (targetId is not null)
                 {
                     if (_windows.TryGetValue(targetId, out var inst) && inst.Form is { IsDisposed: false, Visible: true })
-                        forms.Add(inst.Form);
+                        toHide.Add(inst);
                 }
                 else
                 {
                     foreach (var inst in _windows.Values)
                     {
                         if (inst.Form is { IsDisposed: false, Visible: true })
-                            forms.Add(inst.Form);
+                            toHide.Add(inst);
                     }
                 }
             }
 
-            foreach (var form in forms)
-                form.Hide();
+            foreach (var inst in toHide)
+            {
+                if (inst.Form is not null)
+                {
+                    SaveBoundsIfReady(inst, inst.Form);
+                    inst.Form.Hide();
+                }
+            }
         }, null);
 
         OverlayManagerStatus status;
@@ -470,34 +476,60 @@ internal sealed class OverlayWindowManager : IDisposable
         }
     }
 
+    private static bool IsBoundsVisibleOnAnyScreen(Rectangle rect)
+    {
+        foreach (var screen in Screen.AllScreens)
+        {
+            var inter = Rectangle.Intersect(screen.WorkingArea, rect);
+            if (inter.Width >= 80 && inter.Height >= 60)
+                return true;
+        }
+        return false;
+    }
+
     private void EnsureFormCreated(OverlayWindowInstance inst, int cascadeIndex)
     {
         if (inst.Form is { IsDisposed: false })
             return;
 
         var saved = inst.Settings;
+        var w = Math.Clamp(saved.Width, 240, 2400);
+        var h = Math.Clamp(saved.Height, 120, 1800);
+        var savedRect = new Rectangle(saved.Left, saved.Top, w, h);
+        var hasSavedPos = !(saved.Left == -1 && saved.Top == -1)
+            && saved.Left != int.MinValue
+            && saved.Top != int.MinValue
+            && IsBoundsVisibleOnAnyScreen(savedRect);
+
+        var primaryWa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
+        var offset = (cascadeIndex * 36) % 240;
+        var targetBounds = hasSavedPos
+            ? savedRect
+            : new Rectangle(
+                Math.Max(primaryWa.Left, primaryWa.Right - w - 20 - offset),
+                Math.Max(primaryWa.Top, primaryWa.Bottom - h - 20 - offset),
+                w,
+                h);
+
         var form = new OverlayForm
         {
             Text = "NaSeqMen Overlay",
             FormBorderStyle = FormBorderStyle.SizableToolWindow,
             ShowInTaskbar = false,
             TopMost = saved.TopMost,
-            AutoScaleMode = AutoScaleMode.Dpi,
+            AutoScaleMode = AutoScaleMode.None,
             StartPosition = FormStartPosition.Manual,
             BackColor = Color.FromArgb(18, 21, 27),
-            MinimumSize = new Size(280, 140),
-            Size = new Size(Math.Clamp(saved.Width, 280, 1800), Math.Clamp(saved.Height, 140, 1400)),
+            MinimumSize = new Size(240, 120),
+            Bounds = targetBounds,
         };
 
-        var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
-        var offset = (cascadeIndex * 36) % 240;
-        var x = saved.Left >= wa.Left && saved.Left < wa.Right - 80
-            ? saved.Left
-            : Math.Max(wa.Left, wa.Right - form.Width - 20 - offset);
-        var y = saved.Top >= wa.Top && saved.Top < wa.Bottom - 80
-            ? saved.Top
-            : Math.Max(wa.Top, wa.Bottom - form.Height - 20 - offset);
-        form.Location = new Point(x, y);
+        var createdUtc = DateTime.UtcNow;
+        form.Shown += (_, _) =>
+        {
+            if (form.Bounds != targetBounds && (DateTime.UtcNow - createdUtc).TotalMilliseconds < 800)
+                form.Bounds = targetBounds;
+        };
 
         var webView = new WebView2
         {
@@ -518,6 +550,7 @@ internal sealed class OverlayWindowManager : IDisposable
 
         form.FormClosing += (_, e) =>
         {
+            SaveBoundsIfReady(inst, form);
             if (e.CloseReason == CloseReason.UserClosing)
             {
                 e.Cancel = true;
@@ -525,7 +558,11 @@ internal sealed class OverlayWindowManager : IDisposable
                 _engine.PublishHostEvent("overlay.status", GetStatus());
             }
         };
-        form.Move += (_, _) => SaveBoundsIfReady(inst, form);
+        form.Move += (_, _) =>
+        {
+            if ((DateTime.UtcNow - createdUtc).TotalMilliseconds > 600)
+                SaveBoundsIfReady(inst, form);
+        };
         form.ResizeEnd += (_, _) => SaveBoundsIfReady(inst, form);
 
         inst.Form = form;

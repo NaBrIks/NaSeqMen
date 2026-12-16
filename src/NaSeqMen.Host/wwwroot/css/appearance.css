@@ -7,17 +7,17 @@
 }
 
 .appearance-trigger {
-  width: 30px;
-  height: 30px;
-  font-size: 18px;
+  width: 24px;
+  height: 24px;
+  font-size: 14px;
 }
 
 .appearance-trigger:hover {
-  background: transparent;
+  background: var(--bg-panel-alt);
   color: var(--text);
 }
 
-.topbar:has(.appearance-panel:popover-open) .appearance-trigger {
+#app:has(.appearance-panel:popover-open) .appearance-trigger {
   color: var(--accent);
 }
 
@@ -113,7 +113,7 @@
 
 .appearance-flash {
   position: relative;
-  width: min(238px, 62%);
+  width: 100%;
   padding: 0 22px 0 4px;
   border: 1px solid var(--border);
   border-radius: 4px;

@@ -546,6 +546,30 @@ function bindCanvasZoomHud() {
 
   grip.addEventListener("pointerup", finishDrag);
   grip.addEventListener("pointercancel", finishDrag);
+
+  const panel = document.getElementById("appearance-panel");
+  const gearBtn = document.getElementById("btn-appearance");
+  if (panel && gearBtn) {
+    const positionPopover = () => {
+      if (!panel.matches(":popover-open")) return;
+      const anchor = gearBtn.getBoundingClientRect();
+      const pw = panel.offsetWidth || 420;
+      const ph = panel.offsetHeight || 260;
+      const pad = 10;
+      const left = Math.max(pad, Math.min(window.innerWidth - pw - pad, anchor.left));
+      const openAbove = anchor.top > ph + 16 || anchor.bottom + ph + 16 > window.innerHeight;
+      const top = openAbove
+        ? Math.max(pad, anchor.top - ph - 8)
+        : Math.min(window.innerHeight - ph - pad, anchor.bottom + 8);
+      panel.style.inset = "auto";
+      panel.style.left = `${Math.round(left)}px`;
+      panel.style.top = `${Math.round(top)}px`;
+    };
+    panel.addEventListener("toggle", (e) => {
+      if (e.newState === "open") requestAnimationFrame(positionPopover);
+    });
+    window.addEventListener("resize", positionPopover);
+  }
 }
 
 function populateLanguageSelector(languages) {
