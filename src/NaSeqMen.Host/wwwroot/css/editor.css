@@ -1396,6 +1396,13 @@ html, body, #app {
   font-weight: 600;
 }
 
+.vu-meter-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  container-type: inline-size;
+}
+
 .vu-tracks {
   display: flex;
   flex-direction: column;
@@ -1406,19 +1413,17 @@ html, body, #app {
   position: relative;
   height: 9px;
   border-radius: 3px;
-  background: #111317;
+  background: linear-gradient(90deg, #14532d 0%, #14532d 66.7%, #713f12 66.7%, #713f12 85%, #7f1d1d 85%, #7f1d1d 100%);
   border: 1px solid #2b303a;
   overflow: hidden;
 }
 
 .vu-fill {
   position: absolute;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  background: linear-gradient(90deg, #10b981 0%, #22c55e 55%, #eab308 80%, #ef4444 100%);
-  background-size: 200px 100%;
-  transition: width 0.04s linear;
+  inset: 0;
+  background: linear-gradient(90deg, #22c55e 0%, #22c55e 66.7%, #eab308 66.7%, #eab308 85%, #ef4444 85%, #ef4444 100%);
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 0.04s linear;
 }
 
 .vu-peak {
@@ -1426,10 +1431,11 @@ html, body, #app {
   top: 0;
   bottom: 0;
   width: 2px;
-  background: #ffffff;
-  opacity: 0.9;
+  background: #4ade80;
+  opacity: 0.95;
   transform: translateX(-1px);
-  transition: left 0.06s linear;
+  transition: left 0.06s linear, background-color 0.08s linear;
+  z-index: 2;
 }
 
 .vu-setpoint {
@@ -1440,7 +1446,58 @@ html, body, #app {
   background: #38bdf8;
   box-shadow: 0 0 4px rgba(56, 189, 248, 0.9);
   transform: translateX(-1px);
-  z-index: 2;
+  z-index: 3;
+}
+
+.vu-scale {
+  position: relative;
+  height: 13px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  line-height: 1;
+  color: #94a3b8;
+  user-select: none;
+  pointer-events: none;
+}
+
+.vu-tick {
+  position: absolute;
+  left: var(--vu-pct);
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateX(-50%);
+}
+
+.vu-tick::before {
+  content: "";
+  width: 1px;
+  height: 3px;
+  background: #64748b;
+  margin-bottom: 1px;
+}
+
+.vu-tick.vu-tick-bot {
+  transform: translateX(0);
+  align-items: flex-start;
+}
+
+.vu-tick.vu-tick-top {
+  transform: translateX(-100%);
+  align-items: flex-end;
+}
+
+@container (max-width: 259px) {
+  .vu-meter-body .vu-tick-minor {
+    display: none;
+  }
+}
+
+@container (max-width: 159px) {
+  .vu-meter-body .vu-scale {
+    display: none;
+  }
 }
 
 /* Vertical VU Meter */
@@ -1462,29 +1519,36 @@ html, body, #app {
   display: none;
 }
 
-.node-widget-vu-meter.is-vertical .vu-tracks {
+.node-widget-vu-meter.is-vertical .vu-meter-body {
   flex: 1 1 auto;
   min-height: 70px;
   flex-direction: row;
   justify-content: center;
   align-items: stretch;
-  gap: 6px;
+  gap: 4px;
+  container-type: size;
+}
+
+.node-widget-vu-meter.is-vertical .vu-tracks {
+  flex: 0 0 auto;
+  min-height: 70px;
+  flex-direction: row;
+  justify-content: center;
+  align-items: stretch;
+  gap: 5px;
 }
 
 .node-widget-vu-meter.is-vertical .vu-track {
-  width: 12px;
+  width: 11px;
   height: 100%;
+  background: linear-gradient(0deg, #14532d 0%, #14532d 66.7%, #713f12 66.7%, #713f12 85%, #7f1d1d 85%, #7f1d1d 100%);
 }
 
 .node-widget-vu-meter.is-vertical .vu-fill {
-  top: auto;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  width: 100%;
-  background: linear-gradient(0deg, #10b981 0%, #22c55e 55%, #eab308 80%, #ef4444 100%);
-  background-size: 100% 100%;
-  transition: height 0.04s linear;
+  inset: 0;
+  background: linear-gradient(0deg, #22c55e 0%, #22c55e 66.7%, #eab308 66.7%, #eab308 85%, #ef4444 85%, #ef4444 100%);
+  clip-path: inset(100% 0 0 0);
+  transition: clip-path 0.04s linear;
 }
 
 .node-widget-vu-meter.is-vertical .vu-peak {
@@ -1494,7 +1558,7 @@ html, body, #app {
   width: auto;
   height: 2px;
   transform: translateY(1px);
-  transition: bottom 0.06s linear;
+  transition: bottom 0.06s linear, background-color 0.08s linear;
 }
 
 .node-widget-vu-meter.is-vertical .vu-setpoint {
@@ -1504,6 +1568,62 @@ html, body, #app {
   width: auto;
   height: 2px;
   transform: translateY(1px);
+}
+
+.node-widget-vu-meter.is-vertical .vu-scale {
+  width: 24px;
+  height: 100%;
+  flex-shrink: 0;
+}
+
+.node-widget-vu-meter.is-vertical .vu-tick {
+  left: 0;
+  right: 0;
+  top: auto;
+  bottom: var(--vu-pct);
+  flex-direction: row;
+  align-items: center;
+  transform: translateY(50%);
+}
+
+.node-widget-vu-meter.is-vertical .vu-tick::before {
+  width: 4px;
+  height: 1px;
+  margin-bottom: 0;
+  margin-right: 3px;
+}
+
+.node-widget-vu-meter.is-vertical .vu-tick.vu-tick-top {
+  top: 0;
+  bottom: auto;
+  transform: translateY(0);
+  align-items: flex-start;
+}
+
+.node-widget-vu-meter.is-vertical .vu-tick.vu-tick-top::before {
+  margin-top: 3px;
+}
+
+.node-widget-vu-meter.is-vertical .vu-tick.vu-tick-bot {
+  bottom: 0;
+  transform: translateY(0);
+  align-items: flex-end;
+}
+
+.node-widget-vu-meter.is-vertical .vu-tick.vu-tick-bot::before {
+  margin-bottom: 3px;
+}
+
+@container (max-height: 155px) {
+  .node-widget-vu-meter.is-vertical .vu-tick-minor {
+    display: none;
+  }
+}
+
+@container (max-width: 58px), (max-height: 85px) {
+  .node-widget-vu-meter.is-vertical .vu-scale {
+    display: none;
+  }
 }
 
 /* OBS & Interception status widgets */

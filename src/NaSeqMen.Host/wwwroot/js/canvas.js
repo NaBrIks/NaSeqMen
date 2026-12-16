@@ -491,6 +491,46 @@ class NodeCanvas {
         this.cb.onSelectionChange(this._getSingleSelectedNode());
       });
       wrap.append(inp, lbl);
+    } else if (node.typeId === "controls.vu-meter" && param.key === "sourceFilter") {
+      const sel = document.createElement("select");
+      const populateSources = () => {
+        const cur = String(node.parameters?.[param.key] ?? val ?? "");
+        const suggestions = typeof NodeWidgets !== "undefined" && NodeWidgets.getVuSourceSuggestions
+          ? NodeWidgets.getVuSourceSuggestions(node)
+          : [];
+        sel.replaceChildren();
+
+        const allOpt = document.createElement("option");
+        allOpt.value = "";
+        allOpt.textContent = t("vu.allSources");
+        sel.appendChild(allOpt);
+
+        for (const s of suggestions) {
+          const opt = document.createElement("option");
+          opt.value = s;
+          opt.textContent = s;
+          sel.appendChild(opt);
+        }
+
+        if (cur && !suggestions.includes(cur)) {
+          const curOpt = document.createElement("option");
+          curOpt.value = cur;
+          curOpt.textContent = cur;
+          sel.appendChild(curOpt);
+        }
+        sel.value = cur;
+      };
+
+      populateSources();
+      sel.addEventListener("pointerdown", (e) => { e.stopPropagation(); populateSources(); });
+      sel.addEventListener("mousedown", (e) => e.stopPropagation());
+      sel.addEventListener("focus", populateSources);
+      sel.addEventListener("change", () => {
+        node.parameters[param.key] = sel.value;
+        this.cb.onDirty();
+        this.cb.onSelectionChange(this._getSingleSelectedNode());
+      });
+      wrap.append(lbl, sel);
     } else if (param.kind === "select") {
       const sel = document.createElement("select");
       for (const opt of param.options || []) {

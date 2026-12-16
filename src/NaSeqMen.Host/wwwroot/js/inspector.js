@@ -448,47 +448,71 @@ function renderInspector(node, descriptor, callbacks) {
           });
 
           field.append(picker, inp);
+        } else if (descriptor.typeId === "controls.vu-meter" && p.key === "sourceFilter") {
+          const sel = document.createElement("select");
+          const customInp = document.createElement("input");
+          customInp.type = "text";
+          customInp.value = val;
+          customInp.placeholder = p.placeholder || "";
+          customInp.style.marginTop = "4px";
+
+          const populateSources = () => {
+            const cur = String(node.parameters?.[p.key] ?? val ?? "");
+            const suggestions = typeof NodeWidgets !== "undefined" && NodeWidgets.getVuSourceSuggestions
+              ? NodeWidgets.getVuSourceSuggestions(node, callbacks.getWidgetState)
+              : [];
+            sel.replaceChildren();
+
+            const allOpt = document.createElement("option");
+            allOpt.value = "";
+            allOpt.textContent = t("vu.allSources");
+            sel.appendChild(allOpt);
+
+            for (const s of suggestions) {
+              const opt = document.createElement("option");
+              opt.value = s;
+              opt.textContent = s;
+              sel.appendChild(opt);
+            }
+
+            const customOpt = document.createElement("option");
+            customOpt.value = "__custom__";
+            customOpt.textContent = t("vu.customSource");
+            sel.appendChild(customOpt);
+
+            const isCustom = Boolean(cur && !suggestions.includes(cur));
+            sel.value = isCustom ? "__custom__" : cur;
+            customInp.style.display = isCustom ? "" : "none";
+          };
+
+          populateSources();
+          sel.addEventListener("pointerdown", populateSources);
+          sel.addEventListener("focus", populateSources);
+
+          sel.addEventListener("change", () => {
+            if (sel.value === "__custom__") {
+              customInp.style.display = "";
+              customInp.value = node.parameters[p.key] || "";
+              customInp.focus();
+            } else {
+              customInp.style.display = "none";
+              customInp.value = sel.value;
+              node.parameters[p.key] = sel.value;
+              callbacks.onChanged();
+            }
+          });
+
+          customInp.addEventListener("input", () => {
+            node.parameters[p.key] = customInp.value;
+            callbacks.onChanged();
+          });
+
+          field.append(sel, customInp);
         } else {
           const inp = document.createElement("input");
           inp.type = p.secret ? "password" : (p.kind === "number" ? "number" : "text");
           inp.value = val;
           if (p.placeholder) inp.placeholder = p.placeholder;
-
-          if (descriptor.typeId === "controls.vu-meter" && p.key === "sourceFilter") {
-            const dlId = `dl-${node.id}-sources`;
-            const dl = document.createElement("datalist");
-            dl.id = dlId;
-            inp.setAttribute("list", dlId);
-
-            const suggestions = [];
-            const seen = new Set();
-            const addCand = (s) => {
-              const v = String(s || "").trim();
-              if (v && !seen.has(v)) { seen.add(v); suggestions.push(v); }
-            };
-
-            const ws = typeof NodeWidgets !== "undefined" ? NodeWidgets._workspace : null;
-            for (const flow of ws?.flows || []) {
-              for (const edge of flow.edges || []) {
-                if (edge.toNodeId === node.id) {
-                  const upState = callbacks.getWidgetState?.(edge.fromNodeId);
-                  for (const s of (upState?.availableSources || upState?.inputs || [])) {
-                    addCand(s);
-                  }
-                }
-              }
-            }
-            const selfState = callbacks.getWidgetState?.(node.id);
-            for (const s of (selfState?.seenSources || [])) {
-              addCand(s);
-            }
-            for (const s of suggestions) {
-              const opt = document.createElement("option");
-              opt.value = s;
-              dl.appendChild(opt);
-            }
-            field.appendChild(dl);
-          }
 
           inp.addEventListener("input", () => {
             node.parameters[p.key] = p.kind === "number" ? Number(inp.value) : inp.value;

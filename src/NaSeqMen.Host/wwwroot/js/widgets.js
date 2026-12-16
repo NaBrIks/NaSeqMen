@@ -1,10 +1,51 @@
 const NodeWidgets = {
   _workspace: null,
   _catalog: null,
+  _stateById: new Map(),
 
   setWorkspaceContext(workspace, catalog) {
     this._workspace = workspace || null;
     this._catalog = Array.isArray(catalog) ? catalog : null;
+  },
+
+  getVuSourceSuggestions(node, getWidgetStateFn = null) {
+    if (!node) return [];
+    const readState = (id) => {
+      if (typeof getWidgetStateFn === "function") {
+        const s = getWidgetStateFn(id);
+        if (s) return s;
+      }
+      if (this._stateById.has(id)) return this._stateById.get(id);
+      const escaped = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(id) : id;
+      const host = document.querySelector(`[data-widget-node-id="${escaped}"]`);
+      return host?._lastState || null;
+    };
+
+    const suggestions = [];
+    const seen = new Set();
+    const addCand = (s) => {
+      const v = String(s || "").trim();
+      if (v && !seen.has(v)) {
+        seen.add(v);
+        suggestions.push(v);
+      }
+    };
+
+    for (const flow of this._workspace?.flows || []) {
+      for (const edge of flow.edges || []) {
+        if (edge.toNodeId === node.id) {
+          const upState = readState(edge.fromNodeId);
+          for (const s of (upState?.availableSources || upState?.inputs || [])) {
+            addCand(s);
+          }
+        }
+      }
+    }
+    const selfState = readState(node.id);
+    for (const s of (selfState?.seenSources || [])) {
+      addCand(s);
+    }
+    return suggestions;
   },
 
   getViewVariants(node, desc) {
@@ -170,15 +211,25 @@ const NodeWidgets = {
   _buildVuMeter(host, node, opts = {}) {
     const unit = node.parameters?.unit ?? "%";
     if (opts.view === "vertical") host.classList.add("is-vertical");
+    const ticks = [0, -6, -12, -18, -24, -30, -36, -42, -48, -54, -60];
+    const scaleHtml = ticks.map((db, idx) => {
+      const pct = ((db + 60) / 60) * 100;
+      const minorCls = idx % 2 === 1 ? " vu-tick-minor" : "";
+      const edgeCls = db === 0 ? " vu-tick-top" : (db === -60 ? " vu-tick-bot" : "");
+      return `<div class="vu-tick${minorCls}${edgeCls}" style="--vu-pct:${pct}%"><span>${db}</span></div>`;
+    }).join("");
     host.innerHTML = `
       <div class="vu-head">
         <span class="vu-source">—</span>
         <span class="vu-sp-badge" style="display:none"></span>
         <span class="vu-readout">0${unit}</span>
       </div>
-      <div class="vu-tracks">
-        <div class="vu-track"><div class="vu-fill vu-left" style="width:0%"></div><div class="vu-peak" style="left:0%"></div><div class="vu-setpoint" style="display:none"></div></div>
-        <div class="vu-track"><div class="vu-fill vu-right" style="width:0%"></div><div class="vu-peak vu-peak-r" style="left:0%"></div><div class="vu-setpoint vu-setpoint-r" style="display:none"></div></div>
+      <div class="vu-meter-body">
+        <div class="vu-tracks">
+          <div class="vu-track"><div class="vu-fill vu-left"></div><div class="vu-peak" style="display:none"></div><div class="vu-setpoint" style="display:none"></div></div>
+          <div class="vu-track"><div class="vu-fill vu-right"></div><div class="vu-peak vu-peak-r" style="display:none"></div><div class="vu-setpoint vu-setpoint-r" style="display:none"></div></div>
+        </div>
+        <div class="vu-scale">${scaleHtml}</div>
       </div>
     `;
   },
@@ -1316,6 +1367,7 @@ const NodeWidgets = {
 
   applyState(nodeId, state) {
     if (!nodeId || !state) return;
+    this._stateById.set(nodeId, state);
     const escaped = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(nodeId) : nodeId;
     const hosts = document.querySelectorAll(`[data-widget-node-id="${escaped}"]`);
     for (const host of hosts) {
@@ -1325,6 +1377,7 @@ const NodeWidgets = {
 
   _applyStateToHost(host, nodeId, state) {
     if (!host || !state) return;
+    this._stateById.set(nodeId, state);
     host._lastState = state;
     const kind = host.dataset.widgetKind;
 
@@ -1367,18 +1420,19 @@ const NodeWidgets = {
       const srcEl = host.querySelector(".vu-source");
       const readEl = host.querySelector(".vu-readout");
 
+      const peakColor = peak >= 85 ? "#ef4444" : (peak >= 66.7 ? "#eab308" : "#4ade80");
       if (isVert) {
-        if (fillL) { fillL.style.height = `${left}%`; fillL.style.width = ""; }
-        if (fillR) { fillR.style.height = `${right}%`; fillR.style.width = ""; }
-        if (peakL) { peakL.style.bottom = `${peak}%`; peakL.style.left = ""; peakL.style.display = showPeak ? "" : "none"; }
-        if (peakR) { peakR.style.bottom = `${peak}%`; peakR.style.left = ""; peakR.style.display = showPeak ? "" : "none"; }
+        if (fillL) { fillL.style.clipPath = `inset(${100 - left}% 0 0 0)`; fillL.style.width = ""; fillL.style.height = ""; }
+        if (fillR) { fillR.style.clipPath = `inset(${100 - right}% 0 0 0)`; fillR.style.width = ""; fillR.style.height = ""; }
+        if (peakL) { peakL.style.bottom = `${peak}%`; peakL.style.left = ""; peakL.style.background = peakColor; peakL.style.display = showPeak && peak > 0 ? "" : "none"; }
+        if (peakR) { peakR.style.bottom = `${peak}%`; peakR.style.left = ""; peakR.style.background = peakColor; peakR.style.display = showPeak && peak > 0 ? "" : "none"; }
         if (spL) { spL.style.display = hasSetpoint ? "" : "none"; spL.style.bottom = `${sp}%`; spL.style.left = ""; }
         if (spR) { spR.style.display = hasSetpoint ? "" : "none"; spR.style.bottom = `${sp}%`; spR.style.left = ""; }
       } else {
-        if (fillL) { fillL.style.width = `${left}%`; fillL.style.height = ""; }
-        if (fillR) { fillR.style.width = `${right}%`; fillR.style.height = ""; }
-        if (peakL) { peakL.style.left = `${peak}%`; peakL.style.bottom = ""; peakL.style.display = showPeak ? "" : "none"; }
-        if (peakR) { peakR.style.left = `${peak}%`; peakR.style.bottom = ""; peakR.style.display = showPeak ? "" : "none"; }
+        if (fillL) { fillL.style.clipPath = `inset(0 ${100 - left}% 0 0)`; fillL.style.width = ""; fillL.style.height = ""; }
+        if (fillR) { fillR.style.clipPath = `inset(0 ${100 - right}% 0 0)`; fillR.style.width = ""; fillR.style.height = ""; }
+        if (peakL) { peakL.style.left = `${peak}%`; peakL.style.bottom = ""; peakL.style.background = peakColor; peakL.style.display = showPeak && peak > 0 ? "" : "none"; }
+        if (peakR) { peakR.style.left = `${peak}%`; peakR.style.bottom = ""; peakR.style.background = peakColor; peakR.style.display = showPeak && peak > 0 ? "" : "none"; }
         if (spL) { spL.style.display = hasSetpoint ? "" : "none"; spL.style.left = `${sp}%`; spL.style.bottom = ""; }
         if (spR) { spR.style.display = hasSetpoint ? "" : "none"; spR.style.left = `${sp}%`; spR.style.bottom = ""; }
       }
