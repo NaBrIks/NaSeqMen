@@ -230,6 +230,30 @@ app.MapPost("/api/nodes/{nodeId}/trigger", async (string nodeId, TriggerRequest?
     return ok ? Results.Ok(new { ok = true }) : Results.NotFound(new { ok = false, error = "Node not running" });
 });
 
+app.MapGet("/overlay/{nodeId}", (string nodeId) =>
+{
+    var file = Path.Combine(app.Environment.WebRootPath ?? Path.Combine(AppContext.BaseDirectory, "wwwroot"), "overlay.html");
+    return File.Exists(file) ? Results.File(file, "text/html; charset=utf-8") : Results.NotFound();
+});
+
+app.MapGet("/api/overlay/status", () =>
+    Results.Ok(tray?.Overlay?.GetStatus() ?? new OverlayStatus(false, null, true, true)));
+
+app.MapPost("/api/overlay/open", (OverlayOpenRequest? body) =>
+{
+    if (tray?.Overlay is null)
+        return Results.BadRequest(new { ok = false, error = "tray_disabled" });
+    var st = tray.Overlay.Open(body?.NodeId, body?.TopMost, body?.AutoPopup, activate: true);
+    return Results.Ok(st);
+});
+
+app.MapPost("/api/overlay/close", () =>
+{
+    if (tray?.Overlay is null)
+        return Results.Ok(new OverlayStatus(false, null, true, true));
+    return Results.Ok(tray.Overlay.Close());
+});
+
 app.MapPost("/api/nodes/{nodeId}/interact", async (string nodeId, InteractRequest body, FlowEngine eng, CancellationToken ct) =>
 {
     var ok = await eng.InteractNodeAsync(nodeId, body.Action, body.Data, ct);
@@ -322,3 +346,4 @@ await app.RunAsync();
 public sealed record TriggerRequest(object? Payload);
 public sealed record InteractRequest(string Action, JsonElement? Data = null);
 public sealed record UpdateNodeParametersRequest(Dictionary<string, JsonElement?>? Parameters = null, bool ResetToDefaults = false);
+public sealed record OverlayOpenRequest(string? NodeId = null, bool? TopMost = null, bool? AutoPopup = null);

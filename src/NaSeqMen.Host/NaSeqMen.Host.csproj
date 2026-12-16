@@ -4,6 +4,7 @@
     <OutputType>WinExe</OutputType>
     <UseWindowsForms>true</UseWindowsForms>
     <UseWPF>true</UseWPF>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <RootNamespace>NaSeqMen.Host</RootNamespace>
     <AssemblyName>NaSeqMen.Host</AssemblyName>
@@ -11,6 +12,7 @@
 
   <!-- Built-in core & base node modules -->
   <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3240.44" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
     <ProjectReference Include="..\NaSeqMen.Core\NaSeqMen.Core.csproj" />
     <ProjectReference Include="..\NaSeqMen.Engine\NaSeqMen.Engine.csproj" />

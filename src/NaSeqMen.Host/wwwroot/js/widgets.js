@@ -226,6 +226,7 @@ const NodeWidgets = {
       <div class="cpanel-head">
         <div class="cpanel-sources"></div>
         <div class="cpanel-actions">
+          <button type="button" class="mini-btn cpanel-popout-btn" title="${t("cpanel.popout")}">⧉</button>
           <button type="button" class="mini-btn cpanel-mode-btn" title="${t("cpanel.modeCompact")}">≡</button>
           <button type="button" class="mini-btn cpanel-refresh" title="${t("cpanel.refresh")}">↻</button>
         </div>
@@ -233,6 +234,15 @@ const NodeWidgets = {
       <div class="cpanel-summary"></div>
       <div class="cpanel-list"><div class="cpanel-empty">${t("cpanel.waiting")}</div></div>
     `;
+    const popBtn = host.querySelector(".cpanel-popout-btn");
+    if (window.location.pathname.startsWith("/overlay/")) {
+      popBtn.style.display = "none";
+    } else {
+      popBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        Api.openOverlay(node.id);
+      });
+    }
     host.querySelector(".cpanel-mode-btn").addEventListener("click", (e) => {
       e.stopPropagation();
       interactFn(node.id, "toggleMode");

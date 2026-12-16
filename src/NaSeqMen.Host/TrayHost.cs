@@ -18,6 +18,9 @@ internal sealed class TrayHost : IDisposable
     private Icon? _activeIcon;
     private Icon? _pausedIcon;
     private SynchronizationContext? _syncContext;
+    private OverlayWindowManager? _overlay;
+
+    public OverlayWindowManager? Overlay => _overlay;
 
     public TrayHost(string editorUrl, FlowEngine engine, Action requestExit)
     {
@@ -39,6 +42,7 @@ internal sealed class TrayHost : IDisposable
 
     private void RunTrayLoop()
     {
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
@@ -50,6 +54,9 @@ internal sealed class TrayHost : IDisposable
         var openItem = new ToolStripMenuItem($"Open Editor ({_editorUrl})");
         openItem.Font = new Font(openItem.Font, FontStyle.Bold);
         openItem.Click += (_, _) => OpenEditor();
+
+        var overlayItem = new ToolStripMenuItem("Floating Chat Overlay");
+        overlayItem.Click += (_, _) => _overlay?.Open(activate: true);
 
         _pauseItem = new ToolStripMenuItem("Pause Engine");
         _pauseItem.Click += (_, _) =>
@@ -65,6 +72,7 @@ internal sealed class TrayHost : IDisposable
         exitItem.Click += (_, _) => _requestExit();
 
         menu.Items.Add(openItem);
+        menu.Items.Add(overlayItem);
         menu.Items.Add(_pauseItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(exitItem);
@@ -83,12 +91,14 @@ internal sealed class TrayHost : IDisposable
 
         _syncContext = new WindowsFormsSynchronizationContext();
         SynchronizationContext.SetSynchronizationContext(_syncContext);
+        _overlay = new OverlayWindowManager(_editorUrl, _engine, _syncContext);
 
         _engine.PausedChanged += OnEnginePausedChanged;
 
         _appContext = new ApplicationContext();
         Application.Run(_appContext);
 
+        _overlay?.Dispose();
         _engine.PausedChanged -= OnEnginePausedChanged;
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();

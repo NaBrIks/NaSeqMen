@@ -2817,3 +2817,79 @@ html, body, #app {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Standalone Overlay Window Page (/overlay/{nodeId}) */
+.overlay-body {
+  margin: 0;
+  background: #12151b;
+  color: #f1f5f9;
+  font-family: var(--font-sans);
+  overflow: hidden;
+}
+
+.overlay-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100vw;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  gap: 6px;
+}
+
+.overlay-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.overlay-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #e2e8f0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overlay-conn {
+  font-size: 10px;
+  color: #ef4444;
+}
+
+.overlay-conn.is-online {
+  color: #34d399;
+}
+
+.overlay-controls {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.overlay-toggle.is-active {
+  border-color: #60a5fa;
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+}
+
+.overlay-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.overlay-content .node-widget-chat-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.overlay-content .cpanel-list {
+  flex: 1 1 auto;
+  max-height: none;
+}

@@ -67,6 +67,26 @@ const Api = {
     return res.json();
   },
 
+  async getOverlayStatus() {
+    const res = await fetch("/api/overlay/status");
+    if (!res.ok) return null;
+    return res.json();
+  },
+
+  async openOverlay(nodeId = null, topMost = null, autoPopup = null) {
+    const res = await fetch("/api/overlay/open", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nodeId, topMost, autoPopup }),
+    });
+    return res.ok ? res.json() : null;
+  },
+
+  async closeOverlay() {
+    const res = await fetch("/api/overlay/close", { method: "POST" });
+    return res.ok ? res.json() : null;
+  },
+
   async getState() {
     const res = await fetch("/api/state");
     if (!res.ok) return { paused: false, widgets: {}, statuses: {} };

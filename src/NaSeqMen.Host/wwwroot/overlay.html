@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NaSeqMen Overlay</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/technical-shell/icons/tabler-icons.css" />
+  <link rel="stylesheet" href="/css/editor.css?v=7" />
+</head>
+<body class="overlay-body">
+  <div class="overlay-shell">
+    <header class="overlay-bar">
+      <img src="/favicon.svg" alt="" width="16" height="16" />
+      <span class="overlay-title" id="overlay-title">NaSeqMen</span>
+      <span class="overlay-conn" id="overlay-conn">●</span>
+      <div class="overlay-controls">
+        <button type="button" class="mini-btn overlay-toggle" id="ov-topmost" title="Always on Top">📌 Top</button>
+        <button type="button" class="mini-btn overlay-toggle" id="ov-autopop" title="Auto-popup on ready/attention">⚡ Auto</button>
+        <button type="button" class="mini-btn" id="ov-close" title="Hide window">✕</button>
+      </div>
+    </header>
+    <main class="overlay-content" id="overlay-content"></main>
+  </div>
+
+  <script src="/js/i18n.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/widgets.js"></script>
+  <script src="/js/overlay.js"></script>
+</body>
+</html>
