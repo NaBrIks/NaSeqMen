@@ -68,18 +68,6 @@
         </div>
 
         <div class="appearance-controls">
-          <div class="zoom-group" role="group" data-i18n-label="appearance.zoom">
-            <button class="icon-btn" type="button" id="btn-zoom-out" data-i18n-label="appearance.zoomOut" data-i18n-tooltip="appearance.zoomOut">
-              <i class="ti ti-zoom-out" aria-hidden="true"></i>
-            </button>
-            <output class="zoom-label" id="zoom-label" data-i18n-label="appearance.zoom">100%</output>
-            <button class="icon-btn" type="button" id="btn-zoom-in" data-i18n-label="appearance.zoomIn" data-i18n-tooltip="appearance.zoomIn">
-              <i class="ti ti-zoom-in" aria-hidden="true"></i>
-            </button>
-            <button class="icon-btn" type="button" id="btn-fit" data-i18n-label="appearance.fit" data-i18n-tooltip="appearance.fit">
-              <i class="ti ti-maximize" aria-hidden="true"></i>
-            </button>
-          </div>
           <button class="appearance-flash" type="button" id="btn-flash" aria-pressed="false"
                   data-i18n-label="appearance.flash" data-i18n-tooltip="appearance.flash">
             <svg class="appearance-graph" data-flash-preview aria-hidden="true" focusable="false"></svg>
@@ -116,6 +104,23 @@
         <div class="marquee-box" id="marquee-box" style="display:none;"></div>
         <div class="canvas-hint" id="canvas-hint" data-i18n="canvas.hint">
           Drag nodes from palette · Drag socket to connect · Wheel to zoom · Drag background to pan · Del to remove
+        </div>
+        <div class="canvas-zoom-hud corner-bottom-left" id="canvas-zoom-hud">
+          <button class="zoom-hud-grip" type="button" id="zoom-hud-grip" data-i18n-label="appearance.zoomHudDrag" data-i18n-tooltip="appearance.zoomHudDrag">
+            <i class="ti ti-grip-vertical" aria-hidden="true"></i>
+          </button>
+          <div class="zoom-group" role="group" data-i18n-label="appearance.zoom">
+            <button class="icon-btn" type="button" id="btn-zoom-out" data-i18n-label="appearance.zoomOut" data-i18n-tooltip="appearance.zoomOut">
+              <i class="ti ti-zoom-out" aria-hidden="true"></i>
+            </button>
+            <output class="zoom-label" id="zoom-label" data-i18n-label="appearance.zoom">100%</output>
+            <button class="icon-btn" type="button" id="btn-zoom-in" data-i18n-label="appearance.zoomIn" data-i18n-tooltip="appearance.zoomIn">
+              <i class="ti ti-zoom-in" aria-hidden="true"></i>
+            </button>
+            <button class="icon-btn" type="button" id="btn-fit" data-i18n-label="appearance.fit" data-i18n-tooltip="appearance.fit">
+              <i class="ti ti-maximize" aria-hidden="true"></i>
+            </button>
+          </div>
         </div>
       </main>
 

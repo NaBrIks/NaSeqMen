@@ -33,6 +33,7 @@ async function init() {
   });
 
   bindTopbar();
+  bindCanvasZoomHud();
   bindRightTabs();
   bindPaletteSearch();
   bindSidebarResizers();
@@ -445,6 +446,106 @@ function bindTopbar() {
   document.getElementById("lang-select").addEventListener("change", async (e) => {
     await switchLanguage(e.target.value);
   });
+}
+
+function bindCanvasZoomHud() {
+  const hud = document.getElementById("canvas-zoom-hud");
+  const grip = document.getElementById("zoom-hud-grip");
+  const container = document.getElementById("canvas-container");
+  if (!hud || !grip || !container) return;
+
+  const corners = ["bottom-left", "bottom-right", "top-left", "top-right"];
+  const storageKey = "naseqmen.zoomHudCorner";
+  const applyCorner = (corner) => {
+    const valid = corners.includes(corner) ? corner : "bottom-left";
+    hud.classList.remove("corner-bottom-left", "corner-bottom-right", "corner-top-left", "corner-top-right");
+    hud.style.left = "";
+    hud.style.top = "";
+    hud.style.right = "";
+    hud.style.bottom = "";
+    hud.classList.add(`corner-${valid}`);
+    return valid;
+  };
+
+  applyCorner(localStorage.getItem(storageKey) || "bottom-left");
+
+  // Keep canvas interactions from triggering under the HUD
+  hud.addEventListener("mousedown", (e) => e.stopPropagation());
+  hud.addEventListener("pointerdown", (e) => e.stopPropagation());
+  hud.addEventListener("wheel", (e) => e.stopPropagation(), { passive: true });
+
+  let drag = null;
+  let snapTimer = null;
+
+  grip.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    clearTimeout(snapTimer);
+
+    const contRect = container.getBoundingClientRect();
+    const hudRect = hud.getBoundingClientRect();
+    const startLeft = hudRect.left - contRect.left;
+    const startTop = hudRect.top - contRect.top;
+
+    hud.classList.remove("corner-bottom-left", "corner-bottom-right", "corner-top-left", "corner-top-right");
+    hud.classList.add("is-dragging");
+    hud.style.right = "auto";
+    hud.style.bottom = "auto";
+    hud.style.left = `${startLeft}px`;
+    hud.style.top = `${startTop}px`;
+
+    drag = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startLeft,
+      startTop,
+      hudW: hudRect.width,
+      hudH: hudRect.height,
+    };
+    grip.setPointerCapture(e.pointerId);
+  });
+
+  grip.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const maxL = Math.max(8, container.clientWidth - drag.hudW - 8);
+    const maxT = Math.max(8, container.clientHeight - drag.hudH - 8);
+    const nextL = Math.max(8, Math.min(maxL, drag.startLeft + (e.clientX - drag.startX)));
+    const nextT = Math.max(8, Math.min(maxT, drag.startTop + (e.clientY - drag.startY)));
+    hud.style.left = `${nextL}px`;
+    hud.style.top = `${nextT}px`;
+  });
+
+  const finishDrag = (e) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    try { grip.releasePointerCapture(e.pointerId); } catch {}
+
+    const curL = parseFloat(hud.style.left) || 0;
+    const curT = parseFloat(hud.style.top) || 0;
+    const cx = curL + drag.hudW / 2;
+    const cy = curT + drag.hudH / 2;
+
+    const isLeft = cx < container.clientWidth / 2;
+    const isTop = cy < container.clientHeight / 2;
+    const corner = `${isTop ? "top" : "bottom"}-${isLeft ? "left" : "right"}`;
+    const inset = 12;
+    const targetL = isLeft ? inset : Math.max(inset, container.clientWidth - drag.hudW - inset);
+    const targetT = isTop ? inset : Math.max(inset, container.clientHeight - drag.hudH - inset);
+
+    hud.classList.remove("is-dragging");
+    hud.style.left = `${targetL}px`;
+    hud.style.top = `${targetT}px`;
+    localStorage.setItem(storageKey, corner);
+    drag = null;
+
+    snapTimer = setTimeout(() => {
+      applyCorner(corner);
+    }, 190);
+  };
+
+  grip.addEventListener("pointerup", finishDrag);
+  grip.addEventListener("pointercancel", finishDrag);
 }
 
 function populateLanguageSelector(languages) {
