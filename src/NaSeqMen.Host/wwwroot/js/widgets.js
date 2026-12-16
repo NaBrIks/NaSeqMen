@@ -7,6 +7,32 @@ const NodeWidgets = {
     this._catalog = Array.isArray(catalog) ? catalog : null;
   },
 
+  getViewVariants(node, desc, opts = {}) {
+    const kind = desc?.widgetKind;
+    if (kind === "chat-panel") {
+      return [
+        { id: "", label: t("cpanel.viewAuto") },
+        { id: "compact", label: t("cpanel.viewCompact") },
+        { id: "expanded", label: t("cpanel.viewExpanded") },
+      ];
+    }
+    if (kind === "overlay-panel") {
+      const ids = this._parseWidgetIds(node?.parameters?.widgetNodeIds);
+      const catalog = opts.catalog || this._catalog || [];
+      const merged = new Map();
+      for (const cid of ids) {
+        const cn = this._findWorkspaceNode(cid, opts.workspace);
+        const cd = cn ? catalog.find((d) => d.typeId === cn.typeId) : null;
+        if (!cn || !cd) continue;
+        for (const v of this.getViewVariants(cn, cd, opts)) {
+          if (!merged.has(v.id)) merged.set(v.id, v);
+        }
+      }
+      return merged.size > 1 ? Array.from(merged.values()) : [];
+    }
+    return [];
+  },
+
   create(node, desc, interactFn, opts = {}) {
     const kind = desc?.widgetKind;
     if (!kind) return null;
@@ -15,8 +41,9 @@ const NodeWidgets = {
     host.className = `node-widget node-widget-${kind}`;
     host.dataset.widgetNodeId = node.id;
     host.dataset.widgetKind = kind;
-    if (opts.view === "compact" || opts.view === "expanded") {
-      host.dataset.viewOverride = opts.view;
+    const rawView = String(opts.view || "").trim();
+    if (rawView && rawView !== "auto") {
+      host.dataset.viewOverride = rawView;
     }
     host._node = node;
     host._interactFn = interactFn;
@@ -258,8 +285,8 @@ const NodeWidgets = {
   _buildOverlayPanel(host, node, interactFn, opts = {}) {
     const ids = this._parseWidgetIds(node.parameters?.widgetNodeIds);
     const layout = opts.layout || node.parameters?.layout || "column";
-    const view = opts.view || node.parameters?.view || "auto";
-    const childView = view === "compact" || view === "expanded" ? view : "";
+    const rawView = String(opts.view || node.parameters?.view || "").trim();
+    const childView = rawView && rawView !== "auto" ? rawView : "";
 
     if (!opts.isOverlay) {
       const wrap = document.createElement("div");
@@ -324,6 +351,7 @@ const NodeWidgets = {
         isOverlay: true,
         isCompositeChild: true,
         view: childView,
+        onToggleView: opts.onToggleView,
       });
       if (childWidget) {
         slot.appendChild(childWidget);
@@ -376,19 +404,20 @@ const NodeWidgets = {
   },
 
   setViewOverride(rootEl, view) {
-    const normalized = view === "compact" || view === "expanded" ? view : "";
+    const raw = String(view || "").trim();
+    const normalized = raw && raw !== "auto" ? raw : "";
     const targets = [];
-    if (rootEl?.dataset?.widgetKind === "chat-panel") {
+    if (rootEl?.dataset?.widgetNodeId) {
       targets.push(rootEl);
     }
     if (rootEl?.querySelectorAll) {
-      rootEl.querySelectorAll('[data-widget-kind="chat-panel"]').forEach((el) => targets.push(el));
+      rootEl.querySelectorAll("[data-widget-node-id]").forEach((el) => targets.push(el));
     }
     for (const el of targets) {
       if (normalized) el.dataset.viewOverride = normalized;
       else delete el.dataset.viewOverride;
       if (el._lastState && el.dataset.widgetNodeId) {
-        this._applyChatPanelState(el, el.dataset.widgetNodeId, el._lastState);
+        this._applyStateToHost(el, el.dataset.widgetNodeId, el._lastState);
       }
     }
   },

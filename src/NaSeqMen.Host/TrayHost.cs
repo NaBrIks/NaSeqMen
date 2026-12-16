@@ -248,9 +248,15 @@ internal sealed class TrayHost : IDisposable
         private readonly Button _hideAllBtn;
         private readonly FlowLayoutPanel _overlaysList;
         private readonly Panel _footer;
+        private readonly Label _ovCaption;
+        private readonly Button _openEditorBtn;
+        private readonly Button _exitBtn;
+        private readonly ToolTip _toolTip;
         private readonly int _panelWidth;
         private readonly int _innerWidth;
         private readonly float _dpiScale;
+
+        private bool IsRu => _overlay.UiLang == "ru";
 
         public TrayMiniPanel(
             FlowEngine engine,
@@ -275,6 +281,14 @@ internal sealed class TrayHost : IDisposable
             KeyPreview = true;
             BackColor = Color.FromArgb(20, 24, 31);
             ForeColor = Color.FromArgb(226, 232, 240);
+
+            _toolTip = new ToolTip
+            {
+                InitialDelay = 350,
+                ReshowDelay = 120,
+                AutoPopDelay = 5000,
+                ShowAlways = true,
+            };
 
             _dpiScale = Math.Max(1f, DeviceDpi / 96f);
             var pad = S(16);
@@ -360,7 +374,7 @@ internal sealed class TrayHost : IDisposable
                 Height = S(26),
                 Margin = new Padding(0, 0, 0, S(6)),
             };
-            var ovCaption = new Label
+            _ovCaption = new Label
             {
                 Text = "OVERLAYS",
                 Dock = DockStyle.Left,
@@ -373,7 +387,7 @@ internal sealed class TrayHost : IDisposable
             {
                 Text = "Hide all",
                 Dock = DockStyle.Right,
-                Width = S(84),
+                Width = S(96),
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 8.5f),
                 ForeColor = Color.FromArgb(147, 197, 253),
@@ -392,7 +406,7 @@ internal sealed class TrayHost : IDisposable
                 }));
             };
             _overlaysHeader.Controls.Add(_hideAllBtn);
-            _overlaysHeader.Controls.Add(ovCaption);
+            _overlaysHeader.Controls.Add(_ovCaption);
 
             _overlaysList = new FlowLayoutPanel
             {
@@ -414,13 +428,13 @@ internal sealed class TrayHost : IDisposable
                 Margin = new Padding(0, S(4), 0, 0),
             };
 
-            var openEditorBtn = CreateFlatButton("Open Editor ↗", S(200), S(38));
-            openEditorBtn.Dock = DockStyle.Fill;
-            openEditorBtn.BackColor = Color.FromArgb(30, 58, 108);
-            openEditorBtn.ForeColor = Color.FromArgb(224, 242, 254);
-            openEditorBtn.FlatAppearance.BorderColor = Color.FromArgb(59, 130, 246);
-            openEditorBtn.Font = new Font("Segoe UI", 9.2f, FontStyle.Bold);
-            openEditorBtn.Click += (_, _) =>
+            _openEditorBtn = CreateFlatButton("Open Editor ↗", S(200), S(38));
+            _openEditorBtn.Dock = DockStyle.Fill;
+            _openEditorBtn.BackColor = Color.FromArgb(30, 58, 108);
+            _openEditorBtn.ForeColor = Color.FromArgb(224, 242, 254);
+            _openEditorBtn.FlatAppearance.BorderColor = Color.FromArgb(59, 130, 246);
+            _openEditorBtn.Font = new Font("Segoe UI", 9.2f, FontStyle.Bold);
+            _openEditorBtn.Click += (_, _) =>
             {
                 Hide();
                 _openEditor();
@@ -428,18 +442,18 @@ internal sealed class TrayHost : IDisposable
 
             var spacer = new Panel { Dock = DockStyle.Right, Width = S(8) };
 
-            var exitBtn = CreateFlatButton("Exit", S(88), S(38));
-            exitBtn.Dock = DockStyle.Right;
-            exitBtn.ForeColor = Color.FromArgb(252, 165, 165);
-            exitBtn.Click += (_, _) =>
+            _exitBtn = CreateFlatButton("Exit", S(94), S(38));
+            _exitBtn.Dock = DockStyle.Right;
+            _exitBtn.ForeColor = Color.FromArgb(252, 165, 165);
+            _exitBtn.Click += (_, _) =>
             {
                 Hide();
                 _requestExit();
             };
 
-            _footer.Controls.Add(openEditorBtn);
+            _footer.Controls.Add(_openEditorBtn);
             _footer.Controls.Add(spacer);
-            _footer.Controls.Add(exitBtn);
+            _footer.Controls.Add(_exitBtn);
 
             _root.Controls.Add(_headerPanel);
             _root.Controls.Add(_statsLabel);
@@ -487,17 +501,31 @@ internal sealed class TrayHost : IDisposable
             SuspendLayout();
             _root.SuspendLayout();
 
+            var ru = IsRu;
             var paused = _engine.IsPaused;
-            _statusLabel.Text = paused ? "⏸ Paused" : "● Running";
+            _statusLabel.Text = paused
+                ? (ru ? "⏸ Пауза" : "⏸ Paused")
+                : (ru ? "● Работает" : "● Running");
             _statusLabel.BackColor = paused ? Color.FromArgb(69, 44, 16) : Color.FromArgb(15, 58, 44);
             _statusLabel.ForeColor = paused ? Color.FromArgb(251, 191, 36) : Color.FromArgb(110, 231, 183);
             _statusLabel.PerformLayout();
             _statusLabel.Location = new Point(_brandLabel.Right + S(10), Math.Max(0, (_headerPanel.Height - _statusLabel.Height) / 2));
-            _pauseBtn.Text = paused ? "Resume" : "Pause";
+
+            _pauseBtn.Text = paused ? (ru ? "Пуск" : "Resume") : (ru ? "Пауза" : "Pause");
+            _toolTip.SetToolTip(_pauseBtn, paused
+                ? (ru ? "Возобновить работу графов" : "Resume flow engine")
+                : (ru ? "Приостановить работу графов" : "Pause flow engine"));
 
             var flowCount = _engine.CurrentWorkspace.Flows.Count(f => f.Enabled);
             var runningCount = _engine.GetRunningNodeIds().Count();
-            _statsLabel.Text = $"{flowCount} active flows · {runningCount} nodes · 2x click tray → browser";
+            _statsLabel.Text = ru
+                ? $"{flowCount} графов · {runningCount} узлов · 2× клик → редактор"
+                : $"{flowCount} flows · {runningCount} nodes · 2× click → editor";
+
+            _ovCaption.Text = ru ? "ОВЕРЛЕИ" : "OVERLAYS";
+            _hideAllBtn.Text = ru ? "Скрыть все" : "Hide all";
+            _openEditorBtn.Text = ru ? "Открыть редактор ↗" : "Open Editor ↗";
+            _exitBtn.Text = ru ? "Выход" : "Exit";
 
             _overlaysList.Controls.Clear();
             var targets = _overlay.ListTrayTargets();
@@ -508,7 +536,7 @@ internal sealed class TrayHost : IDisposable
             {
                 _overlaysList.Controls.Add(new Label
                 {
-                    Text = "No overlay panels configured",
+                    Text = ru ? "Нет настроенных оверлей-панелей" : "No overlay panels configured",
                     Width = _innerWidth,
                     Height = S(26),
                     ForeColor = Color.FromArgb(100, 116, 139),
@@ -518,27 +546,56 @@ internal sealed class TrayHost : IDisposable
             }
             else
             {
+                var bringTip = ru
+                    ? "Показать и поднять окно поверх других окон"
+                    : "Show and bring window to front";
+                var toggleTip = ru
+                    ? "Включить или скрыть это оверлей-окно"
+                    : "Turn this overlay window on or off";
+
                 foreach (var target in targets)
                 {
-                    var btn = CreateFlatButton($"{(target.IsOpen ? "●" : "○")}  {target.Title}", _innerWidth, S(38));
+                    var row = new Panel
+                    {
+                        Width = _innerWidth,
+                        Height = S(40),
+                        Margin = new Padding(0, 0, 0, S(6)),
+                        BackColor = target.IsOpen ? Color.FromArgb(22, 42, 66) : Color.FromArgb(28, 33, 43),
+                    };
+
+                    var btn = CreateFlatButton(
+                        target.IsOpen ? $"↗  {target.Title}" : $"    {target.Title}",
+                        _innerWidth - S(58),
+                        S(40));
+                    btn.Dock = DockStyle.Fill;
                     btn.TextAlign = ContentAlignment.MiddleLeft;
                     btn.Font = new Font("Segoe UI", 9.2f);
-                    btn.Padding = new Padding(S(12), 0, S(12), 0);
-                    btn.Margin = new Padding(0, 0, 0, S(6));
-                    if (target.IsOpen)
-                    {
-                        btn.BackColor = Color.FromArgb(22, 42, 66);
-                        btn.ForeColor = Color.FromArgb(224, 242, 254);
-                        btn.FlatAppearance.BorderColor = Color.FromArgb(56, 189, 248);
-                    }
-                    else
-                    {
-                        btn.BackColor = Color.FromArgb(28, 33, 43);
-                        btn.ForeColor = Color.FromArgb(196, 206, 220);
-                        btn.FlatAppearance.BorderColor = Color.FromArgb(48, 56, 70);
-                    }
+                    btn.Padding = new Padding(S(10), 0, S(8), 0);
+                    btn.BackColor = row.BackColor;
+                    btn.ForeColor = target.IsOpen ? Color.FromArgb(224, 242, 254) : Color.FromArgb(196, 206, 220);
+                    btn.FlatAppearance.BorderColor = target.IsOpen ? Color.FromArgb(56, 189, 248) : Color.FromArgb(48, 56, 70);
+                    _toolTip.SetToolTip(btn, bringTip);
 
+                    // Left button ALWAYS opens and brings the window to front (never accidentally closes it!)
                     btn.Click += (_, _) =>
+                    {
+                        _overlay.Open(target.NodeId, target.WindowId, activate: true);
+                    };
+
+                    var swHost = new Panel
+                    {
+                        Dock = DockStyle.Right,
+                        Width = S(58),
+                        BackColor = row.BackColor,
+                        Padding = new Padding(S(4), S(8), S(8), S(8)),
+                    };
+                    var toggle = new PillToggleSwitch(target.IsOpen)
+                    {
+                        Dock = DockStyle.Fill,
+                        Cursor = Cursors.Hand,
+                    };
+                    _toolTip.SetToolTip(toggle, toggleTip);
+                    toggle.Click += (_, _) =>
                     {
                         _overlay.ToggleWindow(target.WindowId, target.NodeId);
                         BeginInvoke(new Action(() =>
@@ -547,7 +604,11 @@ internal sealed class TrayHost : IDisposable
                                 RefreshContent();
                         }));
                     };
-                    _overlaysList.Controls.Add(btn);
+                    swHost.Controls.Add(toggle);
+
+                    row.Controls.Add(btn);
+                    row.Controls.Add(swHost);
+                    _overlaysList.Controls.Add(row);
                 }
             }
 
@@ -557,6 +618,45 @@ internal sealed class TrayHost : IDisposable
             var rootPref = _root.GetPreferredSize(new Size(_innerWidth, 0));
             var totalH = Padding.Vertical + rootPref.Height + S(2);
             ClientSize = new Size(_panelWidth, Math.Max(S(180), totalH));
+        }
+
+        private sealed class PillToggleSwitch : Control
+        {
+            private readonly bool _isOn;
+
+            public PillToggleSwitch(bool isOn)
+            {
+                _isOn = isOn;
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
+                BackColor = Color.Transparent;
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+
+                var h = Math.Max(14, Height - 4);
+                var w = Math.Max(h * 2, Width - 4);
+                var x = (Width - w) / 2f;
+                var y = (Height - h) / 2f;
+
+                using var trackPath = CreateRoundedRect(x, y, w, h, h / 2f);
+                var trackColor = _isOn ? Color.FromArgb(16, 185, 129) : Color.FromArgb(60, 70, 86);
+                using var trackBrush = new SolidBrush(trackColor);
+                e.Graphics.FillPath(trackBrush, trackPath);
+
+                var borderColor = _isOn ? Color.FromArgb(52, 211, 153) : Color.FromArgb(88, 100, 120);
+                using var borderPen = new Pen(borderColor, 1f);
+                e.Graphics.DrawPath(borderPen, trackPath);
+
+                var pad = 2.5f;
+                var knobSize = h - pad * 2f;
+                var knobX = _isOn ? (x + w - knobSize - pad) : (x + pad);
+                var knobY = y + pad;
+                using var knobBrush = new SolidBrush(_isOn ? Color.White : Color.FromArgb(203, 213, 225));
+                e.Graphics.FillEllipse(knobBrush, knobX, knobY, knobSize, knobSize);
+            }
         }
 
         private static Button CreateFlatButton(string text, int width, int height)

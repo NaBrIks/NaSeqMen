@@ -277,6 +277,15 @@ app.MapPost("/api/overlay/close", async (HttpRequest req, string? windowId, Canc
     return Results.Ok(tray.Overlay.Close(targetWindowId));
 });
 
+app.MapGet("/api/ui/lang", () =>
+    Results.Ok(new { lang = tray?.Overlay?.UiLang ?? "en" }));
+
+app.MapPost("/api/ui/lang", (UiLangRequest body) =>
+{
+    tray?.Overlay?.SetUiLang(body.Lang);
+    return Results.Ok(new { lang = tray?.Overlay?.UiLang ?? body.Lang });
+});
+
 app.MapPost("/api/nodes/{nodeId}/interact", async (string nodeId, InteractRequest body, FlowEngine eng, CancellationToken ct) =>
 {
     var ok = await eng.InteractNodeAsync(nodeId, body.Action, body.Data, ct);
@@ -378,3 +387,4 @@ public sealed record OverlayOpenRequest(
     bool? AutoPopup = null,
     bool SkipReload = false);
 public sealed record OverlayCloseRequest(string? WindowId = null);
+public sealed record UiLangRequest(string Lang);

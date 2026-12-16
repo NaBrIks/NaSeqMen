@@ -8,7 +8,7 @@
   const windowId = (params.get("windowId") || nodeId || "").trim();
   const normalizeView = (v) => {
     const s = String(v || "").trim().toLowerCase();
-    return s === "compact" || s === "expanded" ? s : "";
+    return !s || s === "auto" ? "" : s;
   };
   const normalizeLayout = (l) => {
     const s = String(l || "").trim().toLowerCase();
@@ -21,17 +21,19 @@
   const titleEl = document.getElementById("overlay-title");
   const connEl = document.getElementById("overlay-conn");
   const contentEl = document.getElementById("overlay-content");
-  const viewBtn = document.getElementById("ov-view");
+  const viewSelect = document.getElementById("ov-view-select");
   const topBtn = document.getElementById("ov-topmost");
   const autoBtn = document.getElementById("ov-autopop");
   const closeBtn = document.getElementById("ov-close");
 
   let topMost = true;
   let autoPopup = true;
+  let availableVariants = [];
 
   function syncUrlQuery() {
     const next = new URLSearchParams(location.search);
     if (windowId) next.set("windowId", windowId);
+    if (currentLang) next.set("lang", currentLang);
     if (view) next.set("view", view);
     else next.delete("view");
     if (layout) next.set("layout", layout);
@@ -43,11 +45,9 @@
   function syncButtons() {
     topBtn.classList.toggle("is-active", topMost);
     autoBtn.classList.toggle("is-active", autoPopup);
-    if (viewBtn) {
-      viewBtn.classList.toggle("is-active", Boolean(view));
-      const key = view === "compact" ? "overlay.viewCompact" : view === "expanded" ? "overlay.viewExpanded" : "overlay.viewAuto";
-      viewBtn.textContent = `${view === "expanded" ? "☰" : "≡"} ${t(key)}`;
-      viewBtn.title = t("overlay.viewTip");
+    if (viewSelect && availableVariants.length > 1) {
+      const hasCurrent = availableVariants.some((v) => v.id === view);
+      viewSelect.value = hasCurrent ? view : availableVariants[0].id;
     }
   }
 
@@ -55,7 +55,9 @@
   topBtn.title = t("overlay.topMostTip");
   autoBtn.textContent = `⚡ ${t("overlay.autoPopup")}`;
   autoBtn.title = t("overlay.autoPopupTip");
+  closeBtn.textContent = "✕";
   closeBtn.title = t("overlay.hideTip");
+  if (viewSelect) viewSelect.title = t("overlay.viewTip");
 
   if (!nodeId) {
     contentEl.innerHTML = `<div class="cpanel-empty">${t("overlay.missingNode")}</div>`;
@@ -81,7 +83,6 @@
     if (typeof ovStatus.topMost === "boolean") topMost = ovStatus.topMost;
     if (typeof ovStatus.autoPopup === "boolean") autoPopup = ovStatus.autoPopup;
   }
-  syncButtons();
 
   const findNode = (ws, id) => {
     for (const flow of ws?.flows || []) {
@@ -118,7 +119,27 @@
     });
   };
 
+  const syncViewSelector = () => {
+    availableVariants = NodeWidgets.getViewVariants(targetNode, desc, { workspace, catalog });
+    if (!viewSelect) return;
+    if (availableVariants.length > 1) {
+      viewSelect.innerHTML = "";
+      for (const variant of availableVariants) {
+        const opt = document.createElement("option");
+        opt.value = variant.id;
+        opt.textContent = variant.label;
+        viewSelect.appendChild(opt);
+      }
+      viewSelect.style.display = "inline-block";
+    } else {
+      viewSelect.style.display = "none";
+      viewSelect.innerHTML = "";
+    }
+    syncButtons();
+  };
+
   const renderWidget = () => {
+    syncViewSelector();
     contentEl.innerHTML = "";
     const widget = NodeWidgets.create(
       targetNode,
@@ -134,7 +155,13 @@
         catalog,
         liveWidgets: cachedWidgetStates,
         onToggleView: async () => {
-          view = view === "expanded" ? "compact" : "expanded";
+          const concrete = availableVariants.filter((v) => v.id !== "");
+          if (concrete.length >= 2) {
+            const idx = concrete.findIndex((v) => v.id === view);
+            view = concrete[(idx + 1) % concrete.length].id;
+          } else {
+            view = view === "expanded" ? "compact" : "expanded";
+          }
           syncButtons();
           NodeWidgets.setViewOverride(currentWidget, view);
           await persistWindowState(true);
@@ -152,23 +179,22 @@
     if (cachedWidgetStates[nodeId]) {
       NodeWidgets.applyState(nodeId, cachedWidgetStates[nodeId]);
     }
-    if (desc.widgetKind === "chat-panel" || desc.widgetKind === "overlay-panel") {
-      viewBtn.style.display = "inline-flex";
-    }
   };
 
   renderWidget();
 
-  viewBtn.addEventListener("click", async () => {
-    view = view === "" ? "compact" : view === "compact" ? "expanded" : "";
-    syncButtons();
-    if (desc.widgetKind === "overlay-panel") {
-      renderWidget();
-    } else {
-      NodeWidgets.setViewOverride(currentWidget, view);
-    }
-    await persistWindowState(true);
-  });
+  if (viewSelect) {
+    viewSelect.addEventListener("change", async () => {
+      view = normalizeView(viewSelect.value);
+      syncButtons();
+      if (desc.widgetKind === "overlay-panel") {
+        renderWidget();
+      } else {
+        NodeWidgets.setViewOverride(currentWidget, view);
+      }
+      await persistWindowState(true);
+    });
+  }
 
   topBtn.addEventListener("click", async () => {
     topMost = !topMost;
@@ -227,7 +253,7 @@
     },
     (connected) => {
       connEl.classList.toggle("is-online", connected);
-      connEl.title = connected ? t("status.connected") : t("status.offline");
+      connEl.title = t(connected ? "status.connected" : "status.offline");
     }
   );
 })();

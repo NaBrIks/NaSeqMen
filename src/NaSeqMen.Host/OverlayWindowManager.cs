@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -50,6 +51,7 @@ internal sealed class OverlayWindowManager : IDisposable
     private sealed record OverlayStoreFile(
         int Version = 2,
         string? LastWindowId = null,
+        string? UiLang = null,
         Dictionary<string, OverlayWindowSettings>? Windows = null);
 
     private sealed class OverlayWindowInstance
@@ -76,6 +78,7 @@ internal sealed class OverlayWindowManager : IDisposable
     private readonly Dictionary<string, int> _lastPendingByNode = new(StringComparer.Ordinal);
 
     private string? _lastWindowId;
+    private string _uiLang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : "en";
     private Task<CoreWebView2Environment>? _envTask;
     private Task? _watchTask;
 
@@ -92,6 +95,22 @@ internal sealed class OverlayWindowManager : IDisposable
 
         LoadSettings();
         _watchTask = Task.Run(() => WatchEngineEventsAsync(_watchCts.Token));
+    }
+
+    public string UiLang
+    {
+        get { lock (_stateLock) return _uiLang; }
+    }
+
+    public void SetUiLang(string? lang)
+    {
+        var normalized = string.Equals((lang ?? "").Trim(), "ru", StringComparison.OrdinalIgnoreCase) ? "ru" : "en";
+        lock (_stateLock)
+        {
+            if (_uiLang == normalized) return;
+            _uiLang = normalized;
+        }
+        SaveSettings();
     }
 
     public string? DefaultNodeId
@@ -358,7 +377,10 @@ internal sealed class OverlayWindowManager : IDisposable
     private static string NormalizeView(string? view)
     {
         var v = (view ?? "").Trim().ToLowerInvariant();
-        return v is "compact" or "expanded" ? v : "";
+        if (string.IsNullOrEmpty(v) || v == "auto")
+            return "";
+        var clean = new string(v.Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_').Take(48).ToArray());
+        return clean;
     }
 
     private static string NormalizeLayout(string? layout)
@@ -386,7 +408,12 @@ internal sealed class OverlayWindowManager : IDisposable
 
     private string BuildTargetUrl(OverlayWindowSettings settings)
     {
-        var query = new List<string> { $"windowId={Uri.EscapeDataString(settings.WindowId)}" };
+        var lang = UiLang;
+        var query = new List<string>
+        {
+            $"windowId={Uri.EscapeDataString(settings.WindowId)}",
+            $"lang={Uri.EscapeDataString(lang)}",
+        };
         if (!string.IsNullOrWhiteSpace(settings.View))
             query.Add($"view={Uri.EscapeDataString(settings.View)}");
         if (!string.IsNullOrWhiteSpace(settings.Layout))
@@ -433,13 +460,13 @@ internal sealed class OverlayWindowManager : IDisposable
         if (!inst.Form.Visible)
         {
             if (activate)
-                inst.Form.Show();
+                inst.Form.BringToForeground();
             else
                 inst.Form.ShowNoActivate();
         }
         else if (activate)
         {
-            inst.Form.Activate();
+            inst.Form.BringToForeground();
         }
     }
 
@@ -686,9 +713,14 @@ internal sealed class OverlayWindowManager : IDisposable
                     {
                         PropertyNameCaseInsensitive = true,
                     });
-                    if (store?.Windows is not null)
+                    if (store is not null)
                     {
                         _lastWindowId = store.LastWindowId;
+                        if (!string.IsNullOrWhiteSpace(store.UiLang))
+                            _uiLang = store.UiLang.Equals("ru", StringComparison.OrdinalIgnoreCase) ? "ru" : "en";
+                    }
+                    if (store?.Windows is not null)
+                    {
                         foreach (var (key, val) in store.Windows)
                         {
                             if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(val.NodeId))
@@ -743,7 +775,7 @@ internal sealed class OverlayWindowManager : IDisposable
                     kvp => kvp.Key,
                     kvp => kvp.Value.Settings,
                     StringComparer.Ordinal);
-                payload = new OverlayStoreFile(2, _lastWindowId, dict);
+                payload = new OverlayStoreFile(2, _lastWindowId, _uiLang, dict);
             }
             File.WriteAllText(_settingsPath, JsonSerializer.Serialize(payload, new JsonSerializerOptions
             {
@@ -777,7 +809,9 @@ internal sealed class OverlayWindowManager : IDisposable
     private sealed class OverlayForm : Form
     {
         private const int SwShowNoActivate = 4;
+        private const int SwShow = 5;
         private const int HwndTopMost = -1;
+        private const int HwndTop = 0;
         private const uint SwpNoSize = 0x0001;
         private const uint SwpNoMove = 0x0002;
         private const uint SwpNoActivate = 0x0010;
@@ -789,8 +823,21 @@ internal sealed class OverlayWindowManager : IDisposable
                 SetWindowPos(Handle, HwndTopMost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
         }
 
+        public void BringToForeground()
+        {
+            if (WindowState == FormWindowState.Minimized)
+                WindowState = FormWindowState.Normal;
+            ShowWindow(Handle, SwShow);
+            SetWindowPos(Handle, TopMost ? HwndTopMost : HwndTop, 0, 0, 0, 0, SwpNoMove | SwpNoSize);
+            SetForegroundWindow(Handle);
+            Activate();
+        }
+
         [DllImport("user32.dll")]
         private static extern bool ShowWindow(nint hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(nint hWnd);
 
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(nint hWnd, nint hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);

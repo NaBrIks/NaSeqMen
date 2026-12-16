@@ -41,6 +41,7 @@ async function init() {
 
   const langs = await Api.getLanguages();
   populateLanguageSelector(langs);
+  Api.setUiLang(currentLang).catch(() => {});
 
   const [catalogLoaded, statusesLoaded] = await Promise.all([
     Api.getCatalog(currentLang),

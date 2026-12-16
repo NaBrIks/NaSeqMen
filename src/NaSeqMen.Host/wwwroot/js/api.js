@@ -94,6 +94,15 @@ const Api = {
     return res.ok ? res.json() : null;
   },
 
+  async setUiLang(lang) {
+    const res = await fetch("/api/ui/lang", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lang }),
+    });
+    return res.ok ? res.json() : null;
+  },
+
   async getState() {
     const res = await fetch("/api/state");
     if (!res.ok) return { paused: false, widgets: {}, statuses: {} };

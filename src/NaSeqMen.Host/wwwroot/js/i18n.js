@@ -151,19 +151,19 @@ const I18N = {
     "cpanel.stateRead": "Read / opened",
     "cpanel.modeCompact": "Compact 1-line mode (click for details)",
     "cpanel.modeExpanded": "Extended 2-line mode (click for compact)",
+    "cpanel.viewAuto": "View: Auto (from node)",
+    "cpanel.viewCompact": "View: 1-line compact",
+    "cpanel.viewExpanded": "View: 2-line extended",
     "cpanel.popout": "Open floating overlay window",
     "overlay.topMost": "Top",
     "overlay.topMostTip": "Always on top of other windows",
     "overlay.autoPopup": "Auto",
-    "overlay.autoPopupTip": "Automatically pop up on ready / attention without stealing focus",
+    "overlay.autoPopupTip": "Automatically pop up on attention/ready events without stealing focus",
     "overlay.hideTip": "Hide overlay window",
     "overlay.missingNode": "Node ID is not specified.",
     "overlay.notFound": "Node not found in active workspace",
     "overlay.noWidget": "This node has no visual widget.",
-    "overlay.viewAuto": "View: Auto",
-    "overlay.viewCompact": "View: Compact",
-    "overlay.viewExpanded": "View: Expanded",
-    "overlay.viewTip": "Switch view variant for this window (persisted per windowId)",
+    "overlay.viewTip": "Select view variant for this window (persisted per windowId)",
     "overlay.panelEmpty": "Select widgets in the Overlay Panel inspector",
     "overlay.openWindow": "Open Window",
     "overlay.noWidgetsInWorkspace": "No other widget nodes found in workspace.",
@@ -320,26 +320,35 @@ const I18N = {
     "cpanel.stateRead": "Просмотрено / открыто",
     "cpanel.modeCompact": "Компактный режим (1 строка) — нажмите для подробностей",
     "cpanel.modeExpanded": "Расширенный режим (2 строки) — нажмите для компактного",
+    "cpanel.viewAuto": "Вид: Авто (из узла)",
+    "cpanel.viewCompact": "Вид: 1 строка (компакт)",
+    "cpanel.viewExpanded": "Вид: 2 строки (подробно)",
     "cpanel.popout": "Открыть плавающее окно поверх всех окон",
     "overlay.topMost": "Поверх",
     "overlay.topMostTip": "Закрепить поверх всех окон",
     "overlay.autoPopup": "Авто",
-    "overlay.autoPopupTip": "Автовсплытие при появлении готовых или ждущих чатов без перехвата фокуса",
+    "overlay.autoPopupTip": "Автовсплытие при событии (attention / ready) без перехвата фокуса",
     "overlay.hideTip": "Свернуть окно",
     "overlay.missingNode": "Не указан ID узла.",
     "overlay.notFound": "Узел не найден в активной схеме",
     "overlay.noWidget": "У этого узла нет визуального виджета.",
-    "overlay.viewAuto": "Вид: Авто",
-    "overlay.viewCompact": "Вид: Компакт",
-    "overlay.viewExpanded": "Вид: Расшир.",
-    "overlay.viewTip": "Переключить вариант вида для этого окна (сохраняется отдельно по windowId)",
+    "overlay.viewTip": "Вариант вида для этого окна (сохраняется отдельно по windowId)",
     "overlay.panelEmpty": "Выберите виджеты в инспекторе Оверлей-панели",
     "overlay.openWindow": "Открыть окно",
     "overlay.noWidgetsInWorkspace": "В рабочей области нет других узлов с виджетами.",
   },
 };
 
-let currentLang = localStorage.getItem("naseqmen.lang") || "en";
+function resolveInitialLang() {
+  const qp = typeof location !== "undefined" ? new URLSearchParams(location.search).get("lang") : null;
+  if (qp && I18N[qp.toLowerCase()]) return qp.toLowerCase();
+  const saved = localStorage.getItem("naseqmen.lang");
+  if (saved && I18N[saved.toLowerCase()]) return saved.toLowerCase();
+  const nav = (typeof navigator !== "undefined" && (navigator.language || navigator.userLanguage || "")) || "";
+  return nav.toLowerCase().startsWith("ru") ? "ru" : "en";
+}
+
+let currentLang = resolveInitialLang();
 
 function t(key) {
   return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
@@ -376,6 +385,9 @@ function setLang(code) {
   currentLang = (code || "en").toLowerCase();
   localStorage.setItem("naseqmen.lang", currentLang);
   applyI18n();
+  if (typeof Api !== "undefined" && typeof Api.setUiLang === "function") {
+    Api.setUiLang(currentLang).catch(() => {});
+  }
 }
 
 function toggleLang() {

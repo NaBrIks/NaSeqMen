@@ -172,6 +172,9 @@ public sealed class OverlayPanelNode : NodeBase
     private static string NormalizeView(string? value)
     {
         var v = (value ?? "").Trim().ToLowerInvariant();
-        return v is "compact" or "expanded" ? v : "auto";
+        if (string.IsNullOrEmpty(v) || v == "auto")
+            return "auto";
+        var clean = new string(v.Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_').Take(48).ToArray());
+        return string.IsNullOrEmpty(clean) ? "auto" : clean;
     }
 }
