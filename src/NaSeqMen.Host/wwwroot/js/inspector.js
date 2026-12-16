@@ -380,6 +380,14 @@ function renderInspector(node, descriptor, callbacks) {
 
           const ws = NodeWidgets._workspace;
           const cat = NodeWidgets._catalog || [];
+          const wiredSet = new Set();
+          for (const flow of ws?.flows || []) {
+            for (const edge of flow.edges || []) {
+              if (edge.toNodeId === node.id && (edge.toPortId === "widgets" || edge.fromPortId === "__ui")) {
+                wiredSet.add(edge.fromNodeId);
+              }
+            }
+          }
           const selectedSet = new Set(NodeWidgets._parseWidgetIds(val));
           const candidates = [];
           for (const flow of ws?.flows || []) {
@@ -402,33 +410,41 @@ function renderInspector(node, descriptor, callbacks) {
               row.className = "insp-check insp-widget-opt";
               const chk = document.createElement("input");
               chk.type = "checkbox";
-              chk.checked = selectedSet.has(c.node.id);
-              chk.addEventListener("change", () => {
+              const isWired = wiredSet.has(c.node.id);
+              chk.checked = selectedSet.has(c.node.id) || isWired;
+              if (isWired) chk.disabled = true;
+              chk.addEventListener("change", async () => {
                 if (chk.checked) selectedSet.add(c.node.id);
                 else selectedSet.delete(c.node.id);
                 const nextStr = Array.from(selectedSet).join(", ");
                 inp.value = nextStr;
                 node.parameters[p.key] = nextStr;
                 callbacks.onChanged();
+                if (callbacks.onApplyParameters) {
+                  await callbacks.onApplyParameters(node.id, { [p.key]: nextStr }, false);
+                }
               });
               const txt = document.createElement("span");
               txt.className = "insp-widget-opt-name";
-              txt.textContent = `${c.node.title || c.desc.displayName} (${c.flowName})`;
+              txt.textContent = `${c.node.title || c.desc.displayName} (${c.flowName})${isWired ? " ■" : ""}`;
               txt.title = c.node.id;
               row.append(chk, txt);
               picker.appendChild(row);
             }
           }
 
-          inp.addEventListener("input", () => {
+          inp.addEventListener("change", async () => {
             node.parameters[p.key] = inp.value;
             const nextIds = new Set(NodeWidgets._parseWidgetIds(inp.value));
             selectedSet.clear();
             nextIds.forEach((id) => selectedSet.add(id));
             picker.querySelectorAll("input[type='checkbox']").forEach((cb, i) => {
-              if (candidates[i]) cb.checked = selectedSet.has(candidates[i].node.id);
+              if (candidates[i]) cb.checked = selectedSet.has(candidates[i].node.id) || wiredSet.has(candidates[i].node.id);
             });
             callbacks.onChanged();
+            if (callbacks.onApplyParameters) {
+              await callbacks.onApplyParameters(node.id, { [p.key]: inp.value }, false);
+            }
           });
 
           field.append(picker, inp);

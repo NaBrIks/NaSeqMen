@@ -236,6 +236,21 @@
       } else if (evt?.kind === "node.parameters" && evt.data?.nodeId === nodeId && evt.data?.parameters) {
         targetNode.parameters = evt.data.parameters;
         renderWidget();
+      } else if (evt?.kind === "engine.deployed") {
+        Promise.all([Api.getWorkspace(), Api.getState()])
+          .then(([nextWs, nextState]) => {
+            if (nextWs) {
+              workspace = nextWs;
+              NodeWidgets.setWorkspaceContext(workspace, catalog);
+              const refreshed = findNode(workspace, nodeId);
+              if (refreshed) targetNode = refreshed;
+            }
+            if (nextState?.widgets) {
+              Object.assign(cachedWidgetStates, nextState.widgets);
+            }
+            renderWidget();
+          })
+          .catch(() => {});
       } else if (evt?.kind === "overlay.status" && evt.data) {
         const w = evt.data.windows?.find((x) => x.windowId === windowId);
         const src = w || evt.data;

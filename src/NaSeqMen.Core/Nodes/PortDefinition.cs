@@ -15,12 +15,15 @@ public enum PortDataType
     Boolean,
     Object,
     Binary,
+    Ui,
 }
 
 public static class PortDataTypeExtensions
 {
     public static bool IsCompatibleWith(this PortDataType source, PortDataType target)
     {
+        if (source == PortDataType.Ui || target == PortDataType.Ui)
+            return source == PortDataType.Ui && target == PortDataType.Ui;
         if (source == target)
             return true;
         if (source == PortDataType.Any || target == PortDataType.Any)

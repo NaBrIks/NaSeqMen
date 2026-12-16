@@ -19,6 +19,14 @@ public sealed class OverlayPanelNode : NodeBase
         [
             new PortDefinition
             {
+                Id = "widgets",
+                Label = "Widgets",
+                Direction = PortDirection.Input,
+                DataType = PortDataType.Ui,
+                Description = "Connect square UI outputs from widget nodes to compose them into this panel.",
+            },
+            new PortDefinition
+            {
                 Id = "open",
                 Label = "Open Window",
                 Direction = PortDirection.Input,

@@ -124,6 +124,10 @@
       "displayName": "Overlay Panel",
       "description": "Composes one or more widget nodes into a reusable responsive UI panel that can float in an Always-on-Top window or open by URI.",
       "ports": {
+        "widgets": {
+          "label": "Widgets",
+          "description": "Connect square UI outputs from widget nodes to compose them into this panel (no runtime events)."
+        },
         "open": {
           "label": "Open Window",
           "description": "Any incoming message opens or focuses this overlay window."

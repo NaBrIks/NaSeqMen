@@ -17,7 +17,7 @@ const NodeWidgets = {
       ];
     }
     if (kind === "overlay-panel") {
-      const ids = this._parseWidgetIds(node?.parameters?.widgetNodeIds);
+      const ids = this.getOverlayWidgetIds(node, opts.workspace);
       const catalog = opts.catalog || this._catalog || [];
       const merged = new Map();
       for (const cid of ids) {
@@ -282,8 +282,62 @@ const NodeWidgets = {
     return null;
   },
 
+  getOverlayWidgetIds(node, ws) {
+    const workspace = ws || this._workspace;
+    const result = [];
+    const seen = new Set();
+    if (node?.id) {
+      for (const flow of workspace?.flows || []) {
+        for (const edge of flow.edges || []) {
+          if (edge.toNodeId === node.id && (edge.toPortId === "widgets" || edge.fromPortId === "__ui")) {
+            if (!seen.has(edge.fromNodeId)) {
+              seen.add(edge.fromNodeId);
+              result.push(edge.fromNodeId);
+            }
+          }
+        }
+      }
+    }
+    for (const pid of this._parseWidgetIds(node?.parameters?.widgetNodeIds)) {
+      if (!seen.has(pid)) {
+        seen.add(pid);
+        result.push(pid);
+      }
+    }
+    return result;
+  },
+
+  refreshOverlaySummaries(ws) {
+    const workspace = ws || this._workspace;
+    document.querySelectorAll('.canvas-container [data-widget-kind="overlay-panel"]').forEach((host) => {
+      const pills = host.querySelector(".ovpanel-badges");
+      if (pills && host._node) {
+        this._renderOverlayBadges(pills, this.getOverlayWidgetIds(host._node, workspace), workspace);
+      }
+    });
+  },
+
+  _renderOverlayBadges(pills, ids, ws) {
+    pills.innerHTML = "";
+    if (ids.length === 0) {
+      const empty = document.createElement("span");
+      empty.className = "ovpanel-empty";
+      empty.textContent = t("overlay.panelEmpty");
+      pills.appendChild(empty);
+      return;
+    }
+    for (const cid of ids) {
+      const cn = this._findWorkspaceNode(cid, ws);
+      const badge = document.createElement("span");
+      badge.className = "ovpanel-badge";
+      badge.textContent = cn?.title || cid;
+      badge.title = cid;
+      pills.appendChild(badge);
+    }
+  },
+
   _buildOverlayPanel(host, node, interactFn, opts = {}) {
-    const ids = this._parseWidgetIds(node.parameters?.widgetNodeIds);
+    const ids = this.getOverlayWidgetIds(node, opts.workspace);
     const layout = opts.layout || node.parameters?.layout || "column";
     const rawView = String(opts.view || node.parameters?.view || "").trim();
     const childView = rawView && rawView !== "auto" ? rawView : "";
@@ -294,21 +348,7 @@ const NodeWidgets = {
 
       const pills = document.createElement("div");
       pills.className = "ovpanel-badges";
-      if (ids.length === 0) {
-        const empty = document.createElement("span");
-        empty.className = "ovpanel-empty";
-        empty.textContent = t("overlay.panelEmpty");
-        pills.appendChild(empty);
-      } else {
-        for (const cid of ids) {
-          const cn = this._findWorkspaceNode(cid, opts.workspace);
-          const badge = document.createElement("span");
-          badge.className = "ovpanel-badge";
-          badge.textContent = cn?.title || cid;
-          badge.title = cid;
-          pills.appendChild(badge);
-        }
-      }
+      this._renderOverlayBadges(pills, ids, opts.workspace);
 
       const openBtn = document.createElement("button");
       openBtn.type = "button";
@@ -656,23 +696,9 @@ const NodeWidgets = {
     }
     if (!opts.isOverlay) {
       const pills = host.querySelector(".ovpanel-badges");
-      if (pills && Array.isArray(state.widgetNodeIds)) {
-        pills.innerHTML = "";
-        if (state.widgetNodeIds.length === 0) {
-          const empty = document.createElement("span");
-          empty.className = "ovpanel-empty";
-          empty.textContent = t("overlay.panelEmpty");
-          pills.appendChild(empty);
-        } else {
-          for (const cid of state.widgetNodeIds) {
-            const cn = this._findWorkspaceNode(cid, opts.workspace);
-            const badge = document.createElement("span");
-            badge.className = "ovpanel-badge";
-            badge.textContent = cn?.title || cid;
-            badge.title = cid;
-            pills.appendChild(badge);
-          }
-        }
+      if (pills) {
+        const mergedIds = this.getOverlayWidgetIds(host._node || { id: nodeId, parameters: { widgetNodeIds: state.widgetNodeIds } }, opts.workspace);
+        this._renderOverlayBadges(pills, mergedIds, opts.workspace);
       }
     }
   },

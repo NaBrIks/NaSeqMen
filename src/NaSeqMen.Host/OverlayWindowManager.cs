@@ -699,6 +699,18 @@ internal sealed class OverlayWindowManager : IDisposable
         if (node?.TypeId != "controls.overlay-panel")
             return false;
 
+        foreach (var flow in _engine.CurrentWorkspace.Flows)
+        {
+            if (flow.Edges.Any(e =>
+                    string.Equals(e.ToNodeId, windowNodeId, StringComparison.Ordinal) &&
+                    string.Equals(e.FromNodeId, eventNodeId, StringComparison.Ordinal) &&
+                    (string.Equals(e.ToPortId, "widgets", StringComparison.Ordinal) ||
+                     string.Equals(e.FromPortId, "__ui", StringComparison.Ordinal))))
+            {
+                return true;
+            }
+        }
+
         var raw = GetStringParam(node, "widgetNodeIds");
         if (string.IsNullOrWhiteSpace(raw))
             return false;

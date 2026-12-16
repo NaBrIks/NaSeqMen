@@ -6,6 +6,36 @@
   --lu-text-muted: var(--border-light);
 }
 
+.global-settings-trigger {
+  width: 30px;
+  height: 30px;
+  font-size: 18px;
+}
+
+.global-settings-trigger:hover {
+  background: transparent;
+  color: var(--text);
+}
+
+.topbar:has(.global-settings-panel:popover-open) .global-settings-trigger {
+  color: var(--accent);
+}
+
+.global-settings-panel {
+  width: min(280px, calc(100vw - 20px));
+}
+
+.global-settings-row {
+  display: grid;
+  gap: 5px;
+}
+
+.global-settings-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
 .appearance-trigger {
   width: 24px;
   height: 24px;
@@ -17,7 +47,37 @@
   color: var(--text);
 }
 
-#app:has(.appearance-panel:popover-open) .appearance-trigger {
+#app:has(.appearance-panel:popover-open) .global-settings-trigger {
+  width: 30px;
+  height: 30px;
+  font-size: 18px;
+}
+
+.global-settings-trigger:hover {
+  background: transparent;
+  color: var(--text);
+}
+
+.topbar:has(.global-settings-panel:popover-open) .global-settings-trigger {
+  color: var(--accent);
+}
+
+.global-settings-panel {
+  width: min(280px, calc(100vw - 20px));
+}
+
+.global-settings-row {
+  display: grid;
+  gap: 5px;
+}
+
+.global-settings-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.appearance-trigger {
   color: var(--accent);
 }
 
@@ -152,6 +212,6 @@
   filter: drop-shadow(0 0 2px #fbbf24);
 }
 
-.appearance-panel .lang-select {
+.global-settings-panel .lang-select {
   width: 100%;
 }

@@ -154,7 +154,12 @@ public sealed class FlowEngine : IAsyncDisposable
 
                 foreach (var edge in flow.Edges)
                 {
-                    if (!nodes.ContainsKey(edge.FromNodeId) || !nodes.ContainsKey(edge.ToNodeId))
+                    if (!nodes.TryGetValue(edge.FromNodeId, out var fromRn) ||
+                        !nodes.TryGetValue(edge.ToNodeId, out var toRn))
+                        continue;
+
+                    // Structural UI links (square ports) bind widgets visually without dispatching FlowMessages.
+                    if (IsUiBindingEdge(edge, fromRn.Node.Descriptor, toRn.Node.Descriptor))
                         continue;
 
                     var key = (edge.FromNodeId, edge.FromPortId);
@@ -449,6 +454,19 @@ public sealed class FlowEngine : IAsyncDisposable
 
     public void PublishHostEvent(string kind, object? data)
         => Broadcast(new EngineStreamEvent { Kind = kind, Data = data });
+
+    private static bool IsUiBindingEdge(EdgeConnection edge, NodeTypeDescriptor fromDesc, NodeTypeDescriptor toDesc)
+    {
+        if (string.Equals(edge.FromPortId, "__ui", StringComparison.Ordinal))
+            return true;
+
+        var fromPort = fromDesc.Outputs.FirstOrDefault(p => p.Id == edge.FromPortId);
+        if (fromPort?.DataType == PortDataType.Ui)
+            return true;
+
+        var toPort = toDesc.Inputs.FirstOrDefault(p => p.Id == edge.ToPortId);
+        return toPort?.DataType == PortDataType.Ui;
+    }
 
     private void Broadcast(EngineStreamEvent evt)
     {

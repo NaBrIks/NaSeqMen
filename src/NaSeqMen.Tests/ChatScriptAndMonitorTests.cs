@@ -26,6 +26,7 @@ internal static class ChatScriptAndMonitorTests
         ("4. ChatPanelMonitorNode tracks 4-state counts, source filters, hideWorkingFromList toggle, and open interaction", TestChatPanelMonitorNodeAsync),
         ("5. PanelProtocol capability-gates 8-key details CBOR vs 6-key legacy fallback", TestPanelProtocolDetailsCapabilityAsync),
         ("6. OverlayPanelNode supports hot-reload, parses widgetNodeIds, and emits openRequestSeq on open", TestOverlayPanelNodeAsync),
+        ("7. Square PortDataType.Ui only matches Ui, attaches __ui to widgets, and carries no FlowMessage routes", TestSquareUiPortContractAsync),
     ];
 
     private static async Task TestAntigravityIdleBackgroundClassificationAsync()
@@ -469,6 +470,80 @@ internal static class ChatScriptAndMonitorTests
         await panel.OnParametersUpdatedAsync(default);
         Assert.Equal(3, lastWidget.GetProperty("widgetNodeIds").GetArrayLength());
         Assert.Equal("grid", lastWidget.GetProperty("layout").GetString());
+    }
+
+    private static async Task TestSquareUiPortContractAsync()
+    {
+        Assert.True(PortDataType.Ui.IsCompatibleWith(PortDataType.Ui), "Ui must match Ui");
+        Assert.True(!PortDataType.Ui.IsCompatibleWith(PortDataType.Any), "Ui must NOT match Any");
+        Assert.True(!PortDataType.Ui.IsCompatibleWith(PortDataType.Event), "Ui must NOT match Event");
+        Assert.True(!PortDataType.Any.IsCompatibleWith(PortDataType.Ui), "Any must NOT match Ui");
+
+        var reg = new NodeRegistry();
+        reg.RegisterPlugin(new ControlsNodesPlugin(), "built-in");
+        reg.RegisterPlugin(new BasicNodesPlugin(), "built-in");
+        var loc = new NodeLocalizationService(reg, Path.GetTempPath(), devProjectsRoot: null);
+        var ru = loc.GetLocalizedCatalog("ru");
+
+        var vuDesc = ru.Single(d => d.TypeId == "controls.vu-meter");
+        var vuUiOut = vuDesc.Outputs.SingleOrDefault(p => p.Id == "__ui");
+        Assert.NotNull(vuUiOut, "Widget node controls.vu-meter must expose synthetic __ui output");
+        Assert.Equal(PortDataType.Ui, vuUiOut!.DataType);
+
+        var ovDesc = ru.Single(d => d.TypeId == "controls.overlay-panel");
+        var ovWidgetsIn = ovDesc.Inputs.SingleOrDefault(p => p.Id == "widgets");
+        Assert.NotNull(ovWidgetsIn, "controls.overlay-panel must expose widgets Ui input");
+        Assert.Equal(PortDataType.Ui, ovWidgetsIn!.DataType);
+
+        var commentDesc = ru.Single(d => d.TypeId == "basic.comment");
+        Assert.True(!commentDesc.Outputs.Any(p => p.Id == "__ui"), "Markdown comment must not expose __ui port");
+
+        await using var engine = new FlowEngine(reg);
+        var (subId, reader) = engine.Subscribe();
+        try
+        {
+            var doc = new WorkspaceDocument
+            {
+                Flows =
+                [
+                    new FlowTab
+                    {
+                        Id = "f1",
+                        Name = "UI Test",
+                        Enabled = true,
+                        Nodes =
+                        [
+                            new NodeInstance { Id = "vu1", TypeId = "controls.vu-meter", Title = "VU" },
+                            new NodeInstance { Id = "ov1", TypeId = "controls.overlay-panel", Title = "OV" },
+                        ],
+                        Edges =
+                        [
+                            new EdgeConnection
+                            {
+                                Id = "e-ui",
+                                FromNodeId = "vu1",
+                                FromPortId = "__ui",
+                                ToNodeId = "ov1",
+                                ToPortId = "widgets",
+                            },
+                        ],
+                    },
+                ],
+            };
+            await engine.DeployAsync(doc, default);
+            while (reader.TryRead(out var evt))
+            {
+                if (evt.Kind == "engine.deployed")
+                {
+                    var je = JsonSerializer.SerializeToElement(evt.Data);
+                    Assert.Equal(0, je.GetProperty("edgeCount").GetInt32());
+                }
+            }
+        }
+        finally
+        {
+            engine.Unsubscribe(subId);
+        }
     }
 
     private static string CreateTempDir()

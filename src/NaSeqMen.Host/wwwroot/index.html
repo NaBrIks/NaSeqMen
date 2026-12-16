@@ -30,7 +30,18 @@
 
       <div class="topbar-actions">
         <button class="btn-deploy" id="btn-deploy" data-i18n="action.deploy">Deploy</button>
+        <button class="icon-btn global-settings-trigger" type="button" id="btn-global-settings" popovertarget="global-settings-panel"
+                data-i18n-label="settings.global" data-i18n-tooltip="settings.global">
+          <i class="ti ti-settings" aria-hidden="true"></i>
+        </button>
       </div>
+
+      <section class="appearance-panel global-settings-panel" id="global-settings-panel" popover role="region" data-i18n-label="settings.global">
+        <div class="global-settings-row">
+          <label class="global-settings-label" for="lang-select" data-i18n="appearance.language">Language</label>
+          <select class="lang-select" id="lang-select" data-i18n-label="appearance.language" data-i18n-tooltip="appearance.language"></select>
+        </div>
+      </section>
 
       <section class="appearance-panel" id="appearance-panel" popover role="region" data-i18n-label="appearance.title">
         <div class="appearance-options" role="radiogroup" data-i18n-label="appearance.wires">
@@ -70,8 +81,6 @@
             <i class="ti ti-bolt" aria-hidden="true"></i>
           </button>
         </div>
-
-        <select class="lang-select" id="lang-select" data-i18n-label="appearance.language" data-i18n-tooltip="appearance.language"></select>
       </section>
     </header>
 

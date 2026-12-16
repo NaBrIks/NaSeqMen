@@ -200,7 +200,7 @@ public sealed class NodeLocalizationService
         }
 
         if (bundles.Count == 0)
-            return baseDesc;
+            return AttachSyntheticUiOutput(baseDesc, langChain);
 
         string? PickCategory(string rawCategory)
         {
@@ -291,7 +291,7 @@ public sealed class NodeLocalizationService
             };
         }
 
-        return baseDesc with
+        var localized = baseDesc with
         {
             DisplayName = displayName,
             Category = category,
@@ -299,6 +299,35 @@ public sealed class NodeLocalizationService
             Inputs = baseDesc.Inputs.Select(LocalizePort).ToArray(),
             Outputs = baseDesc.Outputs.Select(LocalizePort).ToArray(),
             Parameters = baseDesc.Parameters.Select(LocalizeParam).ToArray(),
+        };
+        return AttachSyntheticUiOutput(localized, langChain);
+    }
+
+    private static NodeTypeDescriptor AttachSyntheticUiOutput(NodeTypeDescriptor desc, IReadOnlyList<string> langChain)
+    {
+        if (string.IsNullOrWhiteSpace(desc.WidgetKind)
+            || string.Equals(desc.WidgetKind, "markdown", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(desc.WidgetKind, "overlay-panel", StringComparison.OrdinalIgnoreCase)
+            || desc.Outputs.Any(p => p.Id == "__ui"))
+        {
+            return desc;
+        }
+
+        var isRu = langChain.FirstOrDefault()?.Equals("ru", StringComparison.OrdinalIgnoreCase) == true;
+        var uiPort = new PortDefinition
+        {
+            Id = "__ui",
+            Label = isRu ? "Виджет" : "UI",
+            Direction = PortDirection.Output,
+            DataType = PortDataType.Ui,
+            Description = isRu
+                ? "Визуальное представление узла (соединяется только с квадратными UI-портами, без передачи событий)."
+                : "Visual widget link (connects only to square UI ports; carries no runtime events).",
+        };
+
+        return desc with
+        {
+            Outputs = [.. desc.Outputs, uiPort],
         };
     }
 

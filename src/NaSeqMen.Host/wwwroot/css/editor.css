@@ -798,6 +798,15 @@ html, body, #app {
   z-index: 4;
 }
 
+.port-socket[data-data-type="ui"] {
+  border-radius: 2px;
+}
+
+.wire.wire-ui {
+  stroke-dasharray: 5 4;
+  opacity: 0.88;
+}
+
 .port-row.input .port-socket {
   left: -6px;
 }

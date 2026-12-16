@@ -6,6 +6,7 @@ const PORT_COLORS = {
   boolean: "#f472b6",
   object: "#a78bfa",
   binary: "#fb923c",
+  ui: "#2dd4bf",
 };
 
 const NODE_TYPE_ICONS = new Map([
@@ -42,6 +43,7 @@ function getPortColor(dataType) {
 function isPortCompatible(sourceType, targetType) {
   const s = (sourceType || "any").toLowerCase();
   const tgt = (targetType || "any").toLowerCase();
+  if (s === "ui" || tgt === "ui") return s === "ui" && tgt === "ui";
   if (s === tgt || s === "any" || tgt === "any" || tgt === "event") return true;
   return false;
 }
@@ -443,7 +445,7 @@ class NodeCanvas {
     socket.dataset.nodeId = nodeId;
     socket.dataset.portId = port.id;
     socket.dataset.dir = dir;
-    socket.dataset.dataType = port.dataType;
+    socket.dataset.dataType = String(port.dataType || "any").toLowerCase();
 
     socket.addEventListener("mousedown", (e) => {
       if (e.button !== 0) return;
@@ -662,8 +664,11 @@ class NodeCanvas {
         this.cb.onSelectionChange(null);
       });
 
+      const isUiWire = String(fromPort?.dataType || "").toLowerCase() === "ui"
+        || String(toPort?.dataType || "").toLowerCase() === "ui"
+        || edge.fromPortId === "__ui";
       const wire = document.createElementNS(ns, "path");
-      wire.setAttribute("class", `wire${this.selectedEdgeId === edge.id ? " selected" : ""}${!compatible ? " invalid" : ""}`);
+      wire.setAttribute("class", `wire${isUiWire ? " wire-ui" : ""}${this.selectedEdgeId === edge.id ? " selected" : ""}${!compatible ? " invalid" : ""}`);
       wire.setAttribute("d", d);
       wire.setAttribute("stroke", compatible ? (c1 === c2 ? c1 : `url(#${gradId})`) : "#ef4444");
       wire.dataset.edgeId = edge.id;
@@ -775,17 +780,36 @@ class NodeCanvas {
     const p2 = this.wireState.dir === "output" ? end : start;
     this.tempWire.setAttribute("d", this._bezierPath(p1, p2));
     this.tempWire.style.display = "block";
+
+    this.nodesLayer.querySelectorAll(".port-socket.compatible-hover").forEach((el) => {
+      el.classList.remove("compatible-hover");
+    });
+    const hovered = document.elementFromPoint(clientX, clientY)?.closest(".port-socket");
+    if (hovered && hovered.dataset.nodeId !== this.wireState.nodeId && hovered.dataset.dir !== this.wireState.dir) {
+      const hType = (hovered.dataset.dataType || "any").toLowerCase();
+      const srcType = this.wireState.dir === "output" ? this.wireState.dataType : hType;
+      const tgtType = this.wireState.dir === "input" ? this.wireState.dataType : hType;
+      if (isPortCompatible(srcType, tgtType)) {
+        hovered.classList.add("compatible-hover");
+      }
+    }
   }
 
   _finishWireDrag(e) {
     this.tempWire.style.display = "none";
+    this.nodesLayer.querySelectorAll(".port-socket.compatible-hover").forEach((el) => {
+      el.classList.remove("compatible-hover");
+    });
     const target = document.elementFromPoint(e.clientX, e.clientY)?.closest(".port-socket");
     if (target && this.wireState) {
       const tNodeId = target.dataset.nodeId;
       const tPortId = target.dataset.portId;
       const tDir = target.dataset.dir;
+      const tType = (target.dataset.dataType || "any").toLowerCase();
+      const srcType = this.wireState.dir === "output" ? this.wireState.dataType : tType;
+      const tgtType = this.wireState.dir === "input" ? this.wireState.dataType : tType;
 
-      if (tNodeId !== this.wireState.nodeId && tDir !== this.wireState.dir) {
+      if (tNodeId !== this.wireState.nodeId && tDir !== this.wireState.dir && isPortCompatible(srcType, tgtType)) {
         const fromNodeId = this.wireState.dir === "output" ? this.wireState.nodeId : tNodeId;
         const fromPortId = this.wireState.dir === "output" ? this.wireState.portId : tPortId;
         const toNodeId = this.wireState.dir === "input" ? this.wireState.nodeId : tNodeId;
@@ -805,6 +829,9 @@ class NodeCanvas {
           });
           this.cb.onDirty();
           this._renderEdges();
+          if (typeof NodeWidgets !== "undefined" && typeof NodeWidgets.refreshOverlaySummaries === "function") {
+            NodeWidgets.refreshOverlaySummaries();
+          }
         }
       }
     }
