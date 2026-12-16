@@ -5,16 +5,61 @@ using NaSeqMen.Core.Messages;
 using NaSeqMen.Core.Nodes;
 using NaSeqMen.Nodes.Codex;
 using NaSeqMen.Nodes.Conversations;
+using NaSeqMen.Nodes.Scripting;
 
 namespace NaSeqMen.Nodes.Antigravity;
 
 internal sealed class AntigravityChatsNode : NodeBase
 {
+    internal const string DefaultRulesScript = """
+        public class AntigravityRules : AntigravityChatBehavior
+        {
+            public override void Evaluate()
+            {
+                if (IsKilled)
+                {
+                    ChatState = "attention";
+                }
+                else if (Status.Contains("RUNNING", StringComparison.OrdinalIgnoreCase) ||
+                         Status.Contains("BUSY", StringComparison.OrdinalIgnoreCase) ||
+                         Status.Contains("CANCEL", StringComparison.OrdinalIgnoreCase))
+                {
+                    ChatState = "working";
+                }
+                else if (Status.Contains("IDLE", StringComparison.OrdinalIgnoreCase) ||
+                         Status.Contains("COMPLETE", StringComparison.OrdinalIgnoreCase) ||
+                         Status.Contains("DONE", StringComparison.OrdinalIgnoreCase))
+                {
+                    var seen = MaxTime(ViewedInAppAt, OpenedFromPanelAt);
+                    ChatState = seen.HasValue && UpdatedAt.HasValue && seen.Value >= UpdatedAt.Value
+                        ? "read"
+                        : "ready";
+                }
+                else
+                {
+                    ChatState = "attention";
+                }
+
+                ContextText = Workspace;
+                ReasoningEffortText = "";
+                DetailText = JoinParts(
+                    IsPinned ? "★" : null,
+                    ChatState != "working" && NotFullyIdle ? "bg" : null,
+                    Age(UpdatedAt));
+
+                if (ChatState == "read")
+                    OpenedAt = MaxTime(MaxTime(ViewedInAppAt, OpenedFromPanelAt), UpdatedAt);
+            }
+        }
+        """;
+
     private readonly Func<DesktopAppPresence> _probe;
     private readonly Func<string, CancellationToken, AntigravityConversation[]> _reader;
     private readonly AntigravityReceipts _receipts;
     private readonly ConcurrentDictionary<string, DateTimeOffset> _openedFromGraph = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _serial = new(1);
+    private readonly ScriptRuleEngine<AntigravityChatBehavior> _ruleEngine = new(DefaultRulesScript);
+    private readonly Dictionary<string, object?> _scriptState = new(StringComparer.Ordinal);
     private CancellationTokenSource? _lifetime;
     private Task? _poll;
     private ChatRow[]? _last;
@@ -42,6 +87,8 @@ internal sealed class AntigravityChatsNode : NodeBase
             : new AntigravityReceipts(receiptsPath);
     }
 
+    public override bool SupportsHotReload => true;
+
     public override NodeTypeDescriptor Descriptor { get; } = new()
     {
         TypeId = "antigravity.chats",
@@ -49,6 +96,7 @@ internal sealed class AntigravityChatsNode : NodeBase
         Category = "Notifications",
         Description = "Reads the status of recent Google Antigravity conversations.",
         Color = "#4c5e83",
+        SupportsManualTrigger = true,
         Inputs =
         [
             new() { Id = "read", Label = "Read", Direction = PortDirection.Input, DataType = PortDataType.Event },
@@ -79,6 +127,15 @@ internal sealed class AntigravityChatsNode : NodeBase
                 Inline = true,
                 Description = "Clear emitted chats while Google Antigravity has no live window, and reload automatically when it starts or updates.",
             },
+            new()
+            {
+                Key = "rulesScript",
+                Label = "Classification Rules (C#)",
+                Kind = ParameterKind.Multiline,
+                DefaultValue = DefaultRulesScript,
+                Inline = false,
+                Description = "Unity-style class inheriting AntigravityChatBehavior to classify states, project context, and badges without rebuild.",
+            },
         ],
     };
 
@@ -91,6 +148,8 @@ internal sealed class AntigravityChatsNode : NodeBase
         _lastHwnd = 0;
         _lastDataDir = null;
         _openedFromGraph.Clear();
+        _scriptState.Clear();
+        _ruleEngine.TryUpdateScript(GetString("rulesScript", DefaultRulesScript), out _, cancellationToken);
         try
         {
             foreach (var (id, ts) in _receipts.LoadAll())
@@ -124,6 +183,36 @@ internal sealed class AntigravityChatsNode : NodeBase
     }
 
     public override async ValueTask DisposeAsync() => await StopAsync(CancellationToken.None).ConfigureAwait(false);
+
+    public override async Task OnParametersUpdatedAsync(CancellationToken cancellationToken)
+    {
+        var compiled = _ruleEngine.TryUpdateScript(GetString("rulesScript", DefaultRulesScript), out var compileError, cancellationToken);
+        if (!compiled)
+        {
+            ReportStatus("antigravity.rules_compile_error");
+            PublishWidgetState(new
+            {
+                online = _lastOnline ?? false,
+                processId = _lastPid,
+                dataDirectory = _lastDataDir,
+                baseClass = nameof(AntigravityChatBehavior),
+                compileError,
+            });
+            return;
+        }
+
+        try
+        {
+            await RefreshAsync(new FlowMessage { Topic = "hot-reload" }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (IsSourceError(ex) || ex is SqliteSchemaException)
+        {
+            // Keep last valid status if offline during hot-reload.
+        }
+    }
+
+    public override Task OnManualTriggerAsync(FlowMessage? message, CancellationToken cancellationToken)
+        => RefreshAsync(message ?? new FlowMessage { Topic = "manual" }, cancellationToken);
 
     public override async Task OnInputAsync(string port, FlowMessage message, CancellationToken cancellationToken)
     {
@@ -209,7 +298,13 @@ internal sealed class AntigravityChatsNode : NodeBase
             if (!presence.IsOnline && hideWhenOffline)
             {
                 ReportStatus("antigravity.app_offline");
-                PublishWidgetState(new { online = false, dataDirectory = dataDir });
+                PublishWidgetState(new
+                {
+                    online = false,
+                    dataDirectory = dataDir,
+                    baseClass = nameof(AntigravityChatBehavior),
+                    compileError = _ruleEngine.LastCompileError,
+                });
 
                 var shouldEmitOffline = request is not null || _lastOnline != false || (_last is { Length: > 0 });
                 _last = [];
@@ -235,16 +330,24 @@ internal sealed class AntigravityChatsNode : NodeBase
                                  !string.Equals(_lastDataDir, dataDir, StringComparison.OrdinalIgnoreCase));
 
                 ChatRow[] rows;
+                object[] liveSamples;
                 try
                 {
-                    rows = await Task.Run(
-                        () => Project(_reader(dataDir, cancellationToken), _openedFromGraph),
+                    (rows, liveSamples) = await Task.Run(
+                        () => ProjectWithRulesAsync(_reader(dataDir, cancellationToken), cancellationToken),
                         cancellationToken).ConfigureAwait(false);
                 }
                 catch (SqliteSchemaException)
                 {
                     ReportStatus("antigravity.schema_unsupported");
-                    PublishWidgetState(new { online = presence.IsOnline, schemaUnsupported = true, dataDirectory = dataDir });
+                    PublishWidgetState(new
+                    {
+                        online = presence.IsOnline,
+                        schemaUnsupported = true,
+                        dataDirectory = dataDir,
+                        baseClass = nameof(AntigravityChatBehavior),
+                        compileError = _ruleEngine.LastCompileError,
+                    });
                     if (request is not null || _last is { Length: > 0 })
                     {
                         var empty = (request ?? new FlowMessage()).WithPayload(ChatRow.Serialize([]));
@@ -261,8 +364,18 @@ internal sealed class AntigravityChatsNode : NodeBase
                     goto Deliver;
                 }
 
-                ReportStatus(presence.IsOnline ? "antigravity.source_connected" : "antigravity.app_offline");
-                PublishWidgetState(new { online = presence.IsOnline, processId = presence.ProcessId, dataDirectory = dataDir });
+                ReportStatus(_ruleEngine.LastCompileError is not null
+                    ? "antigravity.rules_compile_error"
+                    : presence.IsOnline ? "antigravity.source_connected" : "antigravity.app_offline");
+                PublishWidgetState(new
+                {
+                    online = presence.IsOnline,
+                    processId = presence.ProcessId,
+                    dataDirectory = dataDir,
+                    baseClass = nameof(AntigravityChatBehavior),
+                    compileError = _ruleEngine.LastCompileError,
+                    liveSamples,
+                });
 
                 var shouldEmit = request is not null ||
                                  restarted ||
@@ -299,6 +412,120 @@ internal sealed class AntigravityChatsNode : NodeBase
         await delivery.ConfigureAwait(false);
     }
 
+    private async Task<(ChatRow[] Rows, object[] Samples)> ProjectWithRulesAsync(
+        AntigravityConversation[] sourceRows,
+        CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var results = new List<ChatRow>(sourceRows.Length);
+        var samples = new List<object>(Math.Min(5, sourceRows.Length));
+        var behavior = new AntigravityChatBehavior();
+
+        foreach (var conv in sourceRows)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _openedFromGraph.TryGetValue(conv.Id, out var openedFromPanel);
+            DateTimeOffset? openedAt = openedFromPanel == default ? null : openedFromPanel;
+
+            var fact = new ChatFactSnapshot(
+                Id: conv.Id,
+                NativeId: conv.ConversationId.ToString("D"),
+                Source: "antigravity",
+                RawTitle: AntigravityDesktopSource.DisplayTitle(conv.Title),
+                RawStatus: string.IsNullOrEmpty(conv.RawStatus) ? conv.State : conv.RawStatus,
+                HasBackgroundActivity: conv.NotFullyIdle,
+                IsKilled: conv.Killed,
+                UpdatedAt: conv.Updated,
+                LastUserInputAt: conv.LastUserInput,
+                ViewedInAppAt: conv.Viewed,
+                OpenedFromPanelAt: openedAt,
+                NowUtc: now,
+                WorkspaceName: conv.WorkspaceName,
+                WorkspacePath: conv.WorkspacePath,
+                ReasoningEffort: conv.PlanExecute ? "plan" : "",
+                StepCount: conv.StepCount,
+                IsPinned: conv.IsPinned);
+
+            var draft = new ChatRowDraft
+            {
+                Id = fact.Id,
+                Title = fact.RawTitle,
+                State = conv.State,
+                Source = "antigravity",
+                ReasoningEffort = fact.ReasoningEffort,
+                Context = conv.WorkspaceName,
+                OpenedAt = conv.State == "read" ? MaxDate(openedAt, conv.Viewed ?? conv.Updated) : openedAt,
+            };
+
+            behavior.Initialize(fact, draft, _scriptState);
+            try
+            {
+                await _ruleEngine.EvaluateAsync(behavior, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // Keep draft defaults if user script throws at runtime.
+            }
+
+            if (!draft.Hidden)
+            {
+                var wire = draft.ToWireRow();
+                results.Add(new ChatRow(
+                    wire.Id,
+                    wire.Title,
+                    wire.State,
+                    "antigravity",
+                    wire.OpenedAt,
+                    wire.Model,
+                    wire.ReasoningEffort,
+                    wire.Context,
+                    wire.Detail,
+                    wire.Priority));
+            }
+
+            if (samples.Count < 5)
+            {
+                samples.Add(new
+                {
+                    label = $"{fact.RawTitle} ({(draft.Hidden ? "hidden" : draft.State)})",
+                    fields = new Dictionary<string, object?>
+                    {
+                        ["Title"] = fact.RawTitle,
+                        ["Status"] = fact.RawStatus,
+                        ["NotFullyIdle"] = fact.HasBackgroundActivity,
+                        ["IsKilled"] = fact.IsKilled,
+                        ["Workspace"] = fact.WorkspaceName,
+                        ["StepCount"] = fact.StepCount,
+                        ["PlanExecute"] = conv.PlanExecute,
+                        ["IsPinned"] = fact.IsPinned,
+                        ["UpdatedAt"] = fact.UpdatedAt?.ToString("u") ?? "",
+                        ["ViewedInAppAt"] = fact.ViewedInAppAt?.ToString("u") ?? "",
+                        ["OpenedFromPanelAt"] = fact.OpenedFromPanelAt?.ToString("u") ?? "",
+                        ["→ ChatState"] = draft.Hidden ? "hidden" : draft.State,
+                        ["→ ContextText"] = draft.Context,
+                        ["→ DetailText"] = draft.Detail,
+                    },
+                });
+            }
+        }
+
+        var sorted = ChatDisplayOrder.Sort(results, r => r.State, r => r.OpenedAt);
+        return (sorted, samples.ToArray());
+    }
+
+    private static DateTimeOffset? MaxDate(DateTimeOffset? a, DateTimeOffset? b)
+        => (a, b) switch
+        {
+            (not null, not null) => a.Value >= b.Value ? a : b,
+            (not null, null) => a,
+            (null, not null) => b,
+            _ => null,
+        };
+
     private string ResolveDataDir(DesktopAppPresence presence)
         => DesktopProcessProbe.ResolveDataDirectory(
             GetString("dataDirectory"),
@@ -320,7 +547,14 @@ internal sealed class AntigravityChatsNode : NodeBase
                         ? opened
                         : nativeTime;
                 }
-                return new ChatRow(row.Id, AntigravityDesktopSource.DisplayTitle(row.Title), row.State, "antigravity", effectiveTime);
+                return new ChatRow(
+                    row.Id,
+                    AntigravityDesktopSource.DisplayTitle(row.Title),
+                    row.State,
+                    "antigravity",
+                    effectiveTime,
+                    ReasoningEffort: "",
+                    Context: ChatRowDraft.ClampUtf8(row.WorkspaceName, 64));
             }),
             row => row.State, row => row.OpenedAt);
 

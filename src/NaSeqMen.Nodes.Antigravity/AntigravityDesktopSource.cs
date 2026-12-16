@@ -3,14 +3,29 @@ using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using NaSeqMen.Nodes.Codex;
 using NaSeqMen.Nodes.Conversations;
 
 namespace NaSeqMen.Nodes.Antigravity;
 
-internal sealed record AntigravityConversation(string Id, Guid ConversationId, string Title, string State,
-    DateTimeOffset Updated, DateTimeOffset? Viewed);
+internal sealed record AntigravityConversation(
+    string Id,
+    Guid ConversationId,
+    string Title,
+    string State,
+    DateTimeOffset Updated,
+    DateTimeOffset? Viewed,
+    string RawStatus = "",
+    bool NotFullyIdle = false,
+    bool Killed = false,
+    int StepCount = 0,
+    string WorkspaceName = "",
+    string WorkspacePath = "",
+    DateTimeOffset? LastUserInput = null,
+    bool IsPinned = false,
+    bool PlanExecute = false);
 
 internal static partial class AntigravityDesktopSource
 {
@@ -93,9 +108,37 @@ internal static partial class AntigravityDesktopSource
                 if (ArchivedRegex().IsMatch(annotations)) continue;
 
                 var viewed = ParseViewed(annotations);
-                var state = Classify(cursor.Text(2), cursor.Text(3) == "1", cursor.Text(4) == "1", updated, viewed);
+                var rawStatus = cursor.Text(2);
+                var notFullyIdle = cursor.Text(3) == "1";
+                var killed = cursor.Text(4) == "1";
+                var stepCount = int.TryParse(cursor.Text(6), NumberStyles.Integer, CultureInfo.InvariantCulture, out var steps)
+                    ? steps
+                    : 0;
+                var (workspaceName, workspacePath) = ExtractWorkspace(cursor.Text(7));
+                var lastUserInput = DateTimeOffset.TryParse(cursor.Text(8), CultureInfo.InvariantCulture, DateTimeStyles.None, out var lui)
+                    ? lui
+                    : (DateTimeOffset?)null;
+                var isPinned = PinnedRegex().IsMatch(annotations);
+                var planExecute = PlanExecuteRegex().IsMatch(annotations);
+
+                var state = Classify(rawStatus, notFullyIdle, killed, updated, viewed);
                 var token = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"antigravity/{id:D}")));
-                list.Add(new AntigravityConversation(token, id, cursor.Text(1).Trim(), state, updated, viewed));
+                list.Add(new AntigravityConversation(
+                    token,
+                    id,
+                    cursor.Text(1).Trim(),
+                    state,
+                    updated,
+                    viewed,
+                    rawStatus,
+                    notFullyIdle,
+                    killed,
+                    stepCount,
+                    workspaceName,
+                    workspacePath,
+                    lastUserInput,
+                    isPinned,
+                    planExecute));
             }
 
             rows = list.ToArray();
@@ -111,6 +154,9 @@ internal static partial class AntigravityDesktopSource
     {
         var notIdleExpr = cols.Contains("not_fully_idle") ? "not_fully_idle" : "'0'";
         var killedExpr = cols.Contains("killed") ? "killed" : "'0'";
+        var stepCountExpr = cols.Contains("step_count") ? "COALESCE(CAST(step_count AS TEXT), '0')" : "'0'";
+        var workspaceExpr = cols.Contains("workspace_uris") ? "COALESCE(workspace_uris, '')" : "''";
+        var userInputExpr = cols.Contains("last_user_input_time") ? "COALESCE(CAST(last_user_input_time AS TEXT), '')" : "''";
 
         var where = new List<string> { "length(trim(title)) > 0" };
         if (cols.Contains("nesting_depth"))
@@ -121,11 +167,69 @@ internal static partial class AntigravityDesktopSource
             where.Add("step_count > 0");
 
         return $"""
-            SELECT conversation_id, title, {statusCol}, {notIdleExpr}, {killedExpr}, {timeCol}
+            SELECT conversation_id, title, {statusCol}, {notIdleExpr}, {killedExpr}, {timeCol},
+                   {stepCountExpr}, {workspaceExpr}, {userInputExpr}
             FROM conversation_summaries
             WHERE {string.Join(" AND ", where)}
             ORDER BY {timeCol} DESC, conversation_id
             """;
+    }
+
+    internal static (string Name, string FullPath) ExtractWorkspace(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return ("", "");
+
+        string? firstUri = null;
+        var trimmed = raw.Trim();
+        if (trimmed.StartsWith('['))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(trimmed);
+                if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var elem in doc.RootElement.EnumerateArray())
+                    {
+                        if (elem.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(elem.GetString()))
+                        {
+                            firstUri = elem.GetString();
+                            break;
+                        }
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // Ignore malformed JSON workspace array.
+            }
+        }
+        else
+        {
+            firstUri = trimmed;
+        }
+
+        if (string.IsNullOrWhiteSpace(firstUri))
+            return ("", "");
+
+        var path = firstUri;
+        if (Uri.TryCreate(firstUri, UriKind.Absolute, out var uri) && uri.IsFile)
+        {
+            path = uri.LocalPath;
+        }
+        else
+        {
+            path = Uri.UnescapeDataString(firstUri);
+            if (path.StartsWith("file:///", StringComparison.OrdinalIgnoreCase))
+                path = path["file:///".Length..];
+        }
+
+        path = path.Trim().TrimEnd('/', '\\');
+        if (string.IsNullOrWhiteSpace(path))
+            return ("", "");
+
+        var folder = Path.GetFileName(path);
+        return (string.IsNullOrWhiteSpace(folder) ? path : folder, path);
     }
 
     private static string ReadAnnotations(string root, Guid id)
@@ -160,7 +264,7 @@ internal static partial class AntigravityDesktopSource
         return time;
     }
 
-    private static string Classify(string status, bool background, bool killed, DateTimeOffset updated, DateTimeOffset? viewed)
+    internal static string Classify(string status, bool background, bool killed, DateTimeOffset updated, DateTimeOffset? viewed)
     {
         if (killed)
             return "attention";
@@ -172,7 +276,8 @@ internal static partial class AntigravityDesktopSource
             case "CASCADE_RUN_STATUS_CANCELING":
                 return "working";
             case "CASCADE_RUN_STATUS_IDLE":
-                return background ? "working" : (viewed >= updated ? "read" : "ready");
+                // Note: not_fully_idle stays 1 while background daemons/subagents are running even after the turn is IDLE.
+                return viewed >= updated ? "read" : "ready";
         }
 
         if (status.Contains("RUNNING", StringComparison.OrdinalIgnoreCase) ||
@@ -185,6 +290,7 @@ internal static partial class AntigravityDesktopSource
             status.Contains("DONE", StringComparison.OrdinalIgnoreCase))
             return viewed >= updated ? "read" : "ready";
 
+        _ = background;
         return "attention";
     }
 
@@ -203,6 +309,12 @@ internal static partial class AntigravityDesktopSource
 
     [GeneratedRegex(@"(?:^|[\s}])archived\s*:\s*true\b")]
     private static partial Regex ArchivedRegex();
+
+    [GeneratedRegex(@"(?:^|[\s}])pinned\s*:\s*true\b")]
+    private static partial Regex PinnedRegex();
+
+    [GeneratedRegex(@"(?:^|[\s}])plan_execute\s*:\s*true\b")]
+    private static partial Regex PlanExecuteRegex();
 
     [GeneratedRegex(@"(?:^|[\s}])last_user_view_time\s*:\s*\{\s*seconds\s*:\s*(?<seconds>[0-9]+)(?:\s+nanos\s*:\s*(?<nanos>[0-9]+))?\s*\}")]
     private static partial Regex ViewedRegex();

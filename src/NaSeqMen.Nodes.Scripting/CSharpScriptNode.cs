@@ -75,6 +75,24 @@ public sealed class CSharpScriptNode : NodeBase
 
     public override NodeTypeDescriptor Descriptor => TypeDescriptor;
 
+    public override bool SupportsHotReload => true;
+
+    public override async Task OnParametersUpdatedAsync(CancellationToken cancellationToken)
+    {
+        var code = GetString("code", DefaultCode);
+        await _executionLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            _runner = null;
+            _compileError = null;
+            await Task.Run(() => CompileScript(code, cancellationToken), cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _executionLock.Release();
+        }
+    }
+
     public override async Task StartAsync(CancellationToken cancellationToken)
     {
         _state.Clear();

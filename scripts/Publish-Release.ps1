@@ -120,9 +120,12 @@ foreach ($p in $externalPlugins) {
         --nologo
     if ($LASTEXITCODE -ne 0) { Fail "Plugin publish failed for $($p.Name)." }
 
-    # Ensure NaSeqMen.Core is shared from host root, never duplicated in plugins/
-    $dupCore = Join-Path $pOut 'NaSeqMen.Core.dll'
-    if (Test-Path -LiteralPath $dupCore) { Remove-Item -LiteralPath $dupCore -Force }
+    # Ensure shared Host assemblies (Core, Scripting, Roslyn) are loaded from host root, never duplicated in plugins/
+    foreach ($sharedName in @('NaSeqMen.Core.dll', 'NaSeqMen.Nodes.Scripting.dll')) {
+        $dup = Join-Path $pOut $sharedName
+        if (Test-Path -LiteralPath $dup) { Remove-Item -LiteralPath $dup -Force }
+    }
+    Get-ChildItem -LiteralPath $pOut -Filter 'Microsoft.CodeAnalysis*.dll' -File -ErrorAction SilentlyContinue | Remove-Item -Force
 }
 
 # Remove debug symbols, XML docs, and any accidental interception.dll from distribution

@@ -10,11 +10,15 @@ public interface INode : IAsyncDisposable
 {
     NodeTypeDescriptor Descriptor { get; }
 
+    bool SupportsHotReload => false;
+
     Task InitializeAsync(NodeContext context, CancellationToken cancellationToken);
 
     Task StartAsync(CancellationToken cancellationToken);
 
     Task StopAsync(CancellationToken cancellationToken);
+
+    Task OnParametersUpdatedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     Task OnInputAsync(string inputPortId, FlowMessage message, CancellationToken cancellationToken);
 

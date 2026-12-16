@@ -13,6 +13,8 @@ public abstract class NodeBase : INode
 
     public abstract NodeTypeDescriptor Descriptor { get; }
 
+    public virtual bool SupportsHotReload => false;
+
     public virtual Task InitializeAsync(NodeContext context, CancellationToken cancellationToken)
     {
         Context = context;
@@ -22,6 +24,8 @@ public abstract class NodeBase : INode
     public virtual Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public virtual Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public virtual Task OnParametersUpdatedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public virtual Task OnInputAsync(string inputPortId, FlowMessage message, CancellationToken cancellationToken)
         => Task.CompletedTask;

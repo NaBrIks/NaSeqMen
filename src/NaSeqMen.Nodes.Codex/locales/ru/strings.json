@@ -29,6 +29,10 @@
         "hideWhenOffline": {
           "label": "Скрывать чаты при закрытом приложении",
           "description": "Очищать список, пока окно Codex Desktop не запущено, и автоматически перечитывать при запуске или после обновления."
+        },
+        "rulesScript": {
+          "label": "Правила классификации (C#)",
+          "description": "Класс в стиле Unity от CodexChatBehavior для настройки статусов, проекта/ветки и меток без пересборки."
         }
       }
     }
@@ -37,6 +41,7 @@
     "codex.source_connected": "Codex в сети",
     "codex.app_offline": "Codex не запущен",
     "codex.source_unavailable": "Данные Codex недоступны",
-    "codex.schema_unsupported": "Схема БД Codex не поддерживается"
+    "codex.schema_unsupported": "Схема БД Codex не поддерживается",
+    "codex.rules_compile_error": "Ошибка компиляции правил Codex"
   }
 }

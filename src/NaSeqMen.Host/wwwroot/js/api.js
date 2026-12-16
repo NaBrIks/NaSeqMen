@@ -57,6 +57,16 @@ const Api = {
     return res.ok;
   },
 
+  async updateNodeParameters(nodeId, parameters = null, resetToDefaults = false) {
+    const res = await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/parameters`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ parameters, resetToDefaults }),
+    });
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    return res.json();
+  },
+
   async getState() {
     const res = await fetch("/api/state");
     if (!res.ok) return { paused: false, widgets: {}, statuses: {} };

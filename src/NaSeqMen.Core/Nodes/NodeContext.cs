@@ -14,6 +14,7 @@ public sealed class NodeContext
     private readonly Action<DebugEntry> _debugAction;
     private readonly Action<string, string?> _statusAction;
     private readonly Action<string, object> _widgetAction;
+    private volatile IReadOnlyDictionary<string, JsonElement> _parameters;
 
     public NodeContext(
         string nodeId,
@@ -29,7 +30,7 @@ public sealed class NodeContext
         NodeId = nodeId;
         FlowId = flowId;
         Title = title;
-        Parameters = parameters;
+        _parameters = parameters;
         _emitFunc = emitFunc;
         _debugAction = debugAction;
         _statusAction = statusAction;
@@ -40,8 +41,10 @@ public sealed class NodeContext
     public string NodeId { get; }
     public string FlowId { get; }
     public string Title { get; }
-    public IReadOnlyDictionary<string, JsonElement> Parameters { get; }
+    public IReadOnlyDictionary<string, JsonElement> Parameters => _parameters;
     public IDeviceChangeMonitor DeviceMonitor { get; }
+
+    public void UpdateParameters(IReadOnlyDictionary<string, JsonElement> parameters) => _parameters = parameters;
 
     public Task EmitAsync(string outputPortId, FlowMessage message, CancellationToken cancellationToken = default)
         => _emitFunc(NodeId, outputPortId, message, cancellationToken);

@@ -5,11 +5,21 @@ using System.Text.Json;
 using NaSeqMen.Core.Messages;
 using NaSeqMen.Core.Nodes;
 using NaSeqMen.Nodes.Conversations;
+using NaSeqMen.Nodes.Scripting;
 
 namespace NaSeqMen.Nodes.Antigravity;
 
-internal sealed record ChatRow(string Id, string Title, string State, string Source, DateTimeOffset? OpenedAt = null,
-    string Model = "", string ReasoningEffort = "")
+internal sealed record ChatRow(
+    string Id,
+    string Title,
+    string State,
+    string Source,
+    DateTimeOffset? OpenedAt = null,
+    string Model = "",
+    string ReasoningEffort = "",
+    string Context = "",
+    string Detail = "",
+    int Priority = 0)
 {
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -18,11 +28,32 @@ internal sealed record ChatRow(string Id, string Title, string State, string Sou
 
 internal sealed class ChatInboxNode : NodeBase
 {
+    internal const string DefaultRulesScript = """
+        public class InboxRules : ChatInboxBehavior
+        {
+            public override void Evaluate()
+            {
+                var ordered = Items
+                    .OrderBy(r => StateRank(r.State))
+                    .ThenByDescending(r => r.Priority)
+                    .ThenByDescending(r => r.State == "read" ? r.OpenedAt : null)
+                    .ToList();
+                Items.Clear();
+                Items.AddRange(ordered);
+            }
+        }
+        """;
+
     private readonly object _sync = new();
+    private readonly SemaphoreSlim _rebuildSerial = new(1, 1);
     private readonly Dictionary<string, ChatRow[]> _sources = new(StringComparer.Ordinal);
     private readonly Dictionary<string, bool> _online = new(StringComparer.Ordinal);
+    private readonly ScriptRuleEngine<ChatInboxBehavior> _ruleEngine = new(DefaultRulesScript);
+    private readonly Dictionary<string, object?> _scriptState = new(StringComparer.Ordinal);
     private ChatRow[] _ordered = [];
     private string? _lastStatus;
+
+    public override bool SupportsHotReload => true;
 
     public override NodeTypeDescriptor Descriptor { get; } = new()
     {
@@ -45,7 +76,26 @@ internal sealed class ChatInboxNode : NodeBase
             new() { Id = "list", Label = "Chat list", Direction = PortDirection.Output, DataType = PortDataType.Object },
             new() { Id = "sources", Label = "Online sources", Direction = PortDirection.Output, DataType = PortDataType.Object },
         ],
+        Parameters =
+        [
+            new()
+            {
+                Key = "rulesScript",
+                Label = "Inbox Sort & Filter Rules (C#)",
+                Kind = ParameterKind.Multiline,
+                DefaultValue = DefaultRulesScript,
+                Inline = false,
+                Description = "Unity-style class inheriting ChatInboxBehavior to filter, prioritize, and sort combined chats without rebuild.",
+            },
+        ],
     };
+
+    public override Task StartAsync(CancellationToken cancellationToken)
+    {
+        _scriptState.Clear();
+        _ruleEngine.TryUpdateScript(GetString("rulesScript", DefaultRulesScript), out _, cancellationToken);
+        return Task.CompletedTask;
+    }
 
     public override Task StopAsync(CancellationToken cancellationToken)
     {
@@ -54,9 +104,23 @@ internal sealed class ChatInboxNode : NodeBase
             _sources.Clear();
             _online.Clear();
             _ordered = [];
+            _scriptState.Clear();
         }
         _lastStatus = null;
         return Task.CompletedTask;
+    }
+
+    public override async Task OnParametersUpdatedAsync(CancellationToken cancellationToken)
+    {
+        var compiled = _ruleEngine.TryUpdateScript(GetString("rulesScript", DefaultRulesScript), out var compileError, cancellationToken);
+        if (!compiled)
+        {
+            ReportStatus("desktop.rules_compile_error");
+            PublishInboxWidgetState([], GetOnlineSnapshot(), compileError);
+            return;
+        }
+
+        await RebuildAndEmitAsync(null, cancellationToken).ConfigureAwait(false);
     }
 
     public override async Task OnInputAsync(string port, FlowMessage message, CancellationToken cancellationToken)
@@ -73,55 +137,42 @@ internal sealed class ChatInboxNode : NodeBase
                 source is not ("codex" or "antigravity" or "claude"))
                 throw new InvalidDataException("chats.unknown_source");
 
-            var rows = message.Payload is JsonElement { ValueKind: JsonValueKind.Array } json
+            var rawRows = message.Payload is JsonElement { ValueKind: JsonValueKind.Array } json
                 ? json.Deserialize<ChatRow[]>(ChatRow.JsonOptions) ?? []
                 : throw new InvalidDataException("chats.invalid_snapshot");
-            if (rows.Any(row => row is null || string.IsNullOrEmpty(row.Id) || string.IsNullOrEmpty(row.Title) ||
-                Encoding.UTF8.GetByteCount(row.Id) > 96 || Encoding.UTF8.GetByteCount(row.Title) > 96 ||
-                row.Model is null || Encoding.UTF8.GetByteCount(row.Model) > 48 || row.Model.Any(char.IsControl) ||
-                row.ReasoningEffort is null || Encoding.UTF8.GetByteCount(row.ReasoningEffort) > 16 ||
-                row.ReasoningEffort.Any(char.IsControl) ||
-                row.State is not ("ready" or "attention" or "working" or "read")))
-                throw new InvalidDataException("chats.invalid_snapshot");
+
+            var normalized = new ChatRow[rawRows.Length];
+            for (var i = 0; i < rawRows.Length; i++)
+            {
+                var row = rawRows[i];
+                if (row is null || string.IsNullOrEmpty(row.Id) || string.IsNullOrEmpty(row.Title) ||
+                    Encoding.UTF8.GetByteCount(row.Id) > 96 || Encoding.UTF8.GetByteCount(row.Title) > 96 ||
+                    Encoding.UTF8.GetByteCount(row.Model ?? "") > 48 || (row.Model ?? "").Any(char.IsControl) ||
+                    Encoding.UTF8.GetByteCount(row.ReasoningEffort ?? "") > 16 || (row.ReasoningEffort ?? "").Any(char.IsControl) ||
+                    Encoding.UTF8.GetByteCount(row.Context ?? "") > 64 || (row.Context ?? "").Any(char.IsControl) ||
+                    Encoding.UTF8.GetByteCount(row.Detail ?? "") > 32 || (row.Detail ?? "").Any(char.IsControl) ||
+                    row.State is not ("ready" or "attention" or "working" or "read"))
+                    throw new InvalidDataException("chats.invalid_snapshot");
+
+                normalized[i] = row with
+                {
+                    Source = source,
+                    Model = row.Model ?? "",
+                    ReasoningEffort = row.ReasoningEffort ?? "",
+                    Context = row.Context ?? "",
+                    Detail = row.Detail ?? "",
+                };
+            }
 
             var isOnline = ParseSourceOnline(message.Properties);
 
-            FlowMessage outgoing;
-            FlowMessage sourcesOutgoing;
-            string statusText;
             lock (_sync)
             {
                 _online[source] = isOnline;
-                _sources[source] = isOnline
-                    ? rows.Select(row => row with { Source = source }).ToArray()
-                    : [];
-
-                var candidates = _sources.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                    .SelectMany(pair => pair.Value.Select((row, position) => (row, position)))
-                    .OrderBy(entry => entry.position)
-                    .Select(entry => entry.row)
-                    .DistinctBy(row => row.Id);
-                _ordered = ChatDisplayOrder.Sort(candidates, row => row.State, row => row.OpenedAt);
-
-                var onlineKeys = GetOnlineSourceKeysLocked();
-                statusText = BuildOnlineStatusKey(onlineKeys);
-
-                outgoing = message.WithPayload(SerializeList(_ordered));
-                outgoing.Properties["onlineSources"] = onlineKeys;
-
-                var sourcesPayload = JsonSerializer.SerializeToElement(new
-                {
-                    online = onlineKeys,
-                    sources = new Dictionary<string, bool>(_online, StringComparer.Ordinal),
-                });
-                sourcesOutgoing = (new FlowMessage()).WithPayload(sourcesPayload);
-                sourcesOutgoing.Properties["onlineSources"] = onlineKeys;
+                _sources[source] = isOnline ? normalized : [];
             }
 
-            ReportStatus(statusText);
-            await Task.WhenAll(
-                EmitAsync("notifications", outgoing, cancellationToken),
-                EmitAsync("sources", sourcesOutgoing, cancellationToken)).ConfigureAwait(false);
+            await RebuildAndEmitAsync(message, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -133,6 +184,135 @@ internal sealed class ChatInboxNode : NodeBase
         var opening = message.WithPayload(id);
         opening.Properties["chatSource"] = selected.Source;
         await EmitAsync("open", opening, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task RebuildAndEmitAsync(FlowMessage? triggerMessage, CancellationToken cancellationToken)
+    {
+        await _rebuildSerial.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+        List<ChatWireRow> candidates;
+        string[] onlineKeys;
+        Dictionary<string, bool> onlineSnapshot;
+
+        lock (_sync)
+        {
+            candidates = _sources.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                .SelectMany(pair => pair.Value.Select((row, position) => (row, position)))
+                .OrderBy(entry => entry.position)
+                .Select(entry => entry.row)
+                .DistinctBy(row => row.Id)
+                .Select(row => new ChatWireRow(
+                    row.Id,
+                    row.Title,
+                    row.State,
+                    row.Source,
+                    row.OpenedAt,
+                    row.Model,
+                    row.ReasoningEffort,
+                    row.Context,
+                    row.Detail,
+                    row.Priority))
+                .ToList();
+
+            onlineKeys = GetOnlineSourceKeysLocked();
+            onlineSnapshot = new Dictionary<string, bool>(_online, StringComparer.Ordinal);
+        }
+
+        var behavior = new ChatInboxBehavior();
+        behavior.Initialize(candidates, onlineKeys, _scriptState);
+        try
+        {
+            await _ruleEngine.EvaluateAsync(behavior, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            // Keep unsorted fallback order if script throws at runtime.
+            candidates = ChatDisplayOrder.Sort(candidates, r => r.State, r => r.OpenedAt).ToList();
+        }
+
+        var ordered = candidates
+            .Where(r => !string.IsNullOrEmpty(r.Id) && !string.IsNullOrEmpty(r.Title))
+            .Select(r => new ChatRow(
+                r.Id,
+                r.Title,
+                r.State is "attention" or "working" or "ready" or "read" ? r.State : "attention",
+                r.Source,
+                r.OpenedAt,
+                r.Model,
+                r.ReasoningEffort,
+                r.Context,
+                r.Detail,
+                r.Priority))
+            .ToArray();
+
+        lock (_sync)
+        {
+            _ordered = ordered;
+        }
+
+        var statusText = _ruleEngine.LastCompileError is not null
+            ? "desktop.rules_compile_error"
+            : BuildOnlineStatusKey(onlineKeys);
+
+        var outgoing = (triggerMessage ?? new FlowMessage()).WithPayload(SerializeList(ordered));
+        outgoing.Properties["onlineSources"] = onlineKeys;
+
+        var sourcesPayload = JsonSerializer.SerializeToElement(new
+        {
+            online = onlineKeys,
+            sources = onlineSnapshot,
+        });
+        var sourcesOutgoing = new FlowMessage().WithPayload(sourcesPayload);
+        sourcesOutgoing.Properties["onlineSources"] = onlineKeys;
+
+        ReportStatus(statusText);
+        PublishInboxWidgetState(ordered, onlineKeys, _ruleEngine.LastCompileError);
+
+        await Task.WhenAll(
+            EmitAsync("notifications", outgoing, cancellationToken),
+            EmitAsync("sources", sourcesOutgoing, cancellationToken)).ConfigureAwait(false);
+        }
+        finally
+        {
+            _rebuildSerial.Release();
+        }
+    }
+
+    private string[] GetOnlineSnapshot()
+    {
+        lock (_sync) return GetOnlineSourceKeysLocked();
+    }
+
+    private void PublishInboxWidgetState(ChatRow[] ordered, string[] onlineKeys, string? compileError)
+    {
+        var samples = ordered.Take(5).Select(r => (object)new
+        {
+            label = $"{r.Title} ({r.Source} · {r.State})",
+            fields = new Dictionary<string, object?>
+            {
+                ["Title"] = r.Title,
+                ["Source"] = r.Source,
+                ["State"] = r.State,
+                ["Context"] = r.Context,
+                ["Detail"] = r.Detail,
+                ["Priority"] = r.Priority,
+                ["OpenedAt"] = r.OpenedAt?.ToString("u") ?? "",
+            },
+        }).ToArray();
+
+        PublishWidgetState(new
+        {
+            baseClass = nameof(ChatInboxBehavior),
+            compileError,
+            onlineSources = onlineKeys,
+            total = ordered.Length,
+            liveSamples = samples,
+        });
     }
 
     public override Task OnManualTriggerAsync(FlowMessage? message, CancellationToken cancellationToken)
@@ -194,7 +374,14 @@ internal sealed class ChatInboxNode : NodeBase
 
     private static JsonElement SerializeList(ChatRow[] rows) => JsonSerializer.SerializeToElement(rows.Select(row => new
     {
-        id = row.Id, title = row.Title, state = row.State, source = row.Source,
-        model = row.Model, reasoningEffort = row.ReasoningEffort
+        id = row.Id,
+        title = row.Title,
+        state = row.State,
+        source = row.Source,
+        model = row.Model,
+        reasoningEffort = row.ReasoningEffort,
+        context = row.Context,
+        detail = row.Detail,
+        priority = row.Priority,
     }));
 }

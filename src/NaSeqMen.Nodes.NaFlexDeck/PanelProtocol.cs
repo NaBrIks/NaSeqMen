@@ -8,7 +8,8 @@ internal record PanelState(int Request, bool Ok, string Error, string Device, st
     int Generation, string[] Profiles, string[] Channels, string Theme);
 internal record PanelStateUpdate(PanelState State, bool ProfileChanged, bool ReportTheme);
 internal record PanelEvent(string Profile, int Generation, string Channel, string Value);
-internal record Notification(string Id, string Title, string State, string Source, string Model, string ReasoningEffort);
+internal record Notification(string Id, string Title, string State, string Source, string Model, string ReasoningEffort,
+    string Context = "", string Detail = "");
 internal readonly record struct NotificationChunk(IReadOnlyList<Notification> Rows, int Offset)
 {
     public int Count => Math.Min(10, Rows.Count - Offset);
@@ -45,6 +46,7 @@ internal static class PanelProtocol
         if (op == Write)
         {
             var part = chunk ?? throw new ArgumentNullException(nameof(chunk));
+            var supportsDetails = current!.Channels.Contains("details", StringComparer.Ordinal);
             w.WriteTextString("channel"); w.WriteTextString("notifications");
             w.WriteTextString("offset"); w.WriteInt32(part.Offset);
             w.WriteTextString("total"); w.WriteInt32(part.Rows.Count);
@@ -52,14 +54,33 @@ internal static class PanelProtocol
             for (int i = 0; i < part.Count; i++)
             {
                 var row = part.Rows[part.Offset + i];
-                w.WriteStartMap(6);
-                w.WriteTextString("id"); w.WriteTextString(row.Id);
-                w.WriteTextString("title"); w.WriteTextString(row.Title);
-                w.WriteTextString("state"); w.WriteTextString(row.State);
-                w.WriteTextString("source"); w.WriteTextString(row.Source);
-                w.WriteTextString("model"); w.WriteTextString(row.Model);
-                w.WriteTextString("reasoningEffort"); w.WriteTextString(row.ReasoningEffort);
-                w.WriteEndMap();
+                if (supportsDetails)
+                {
+                    w.WriteStartMap(8);
+                    w.WriteTextString("id"); w.WriteTextString(row.Id);
+                    w.WriteTextString("title"); w.WriteTextString(row.Title);
+                    w.WriteTextString("state"); w.WriteTextString(row.State);
+                    w.WriteTextString("source"); w.WriteTextString(row.Source);
+                    w.WriteTextString("model"); w.WriteTextString(row.Model);
+                    w.WriteTextString("reasoningEffort"); w.WriteTextString(row.ReasoningEffort);
+                    w.WriteTextString("context"); w.WriteTextString(row.Context);
+                    w.WriteTextString("detail"); w.WriteTextString(row.Detail);
+                    w.WriteEndMap();
+                }
+                else
+                {
+                    var legacyModel = string.IsNullOrEmpty(row.Model) && !string.IsNullOrEmpty(row.Context)
+                        ? ClampUtf8(row.Context, 48)
+                        : row.Model;
+                    w.WriteStartMap(6);
+                    w.WriteTextString("id"); w.WriteTextString(row.Id);
+                    w.WriteTextString("title"); w.WriteTextString(row.Title);
+                    w.WriteTextString("state"); w.WriteTextString(row.State);
+                    w.WriteTextString("source"); w.WriteTextString(row.Source);
+                    w.WriteTextString("model"); w.WriteTextString(legacyModel);
+                    w.WriteTextString("reasoningEffort"); w.WriteTextString(row.ReasoningEffort);
+                    w.WriteEndMap();
+                }
             }
             w.WriteEndArray();
         }
@@ -141,8 +162,24 @@ internal static class PanelProtocol
                     throw new InvalidDataException("naflexdeck.invalidCollection");
                 return text;
             }
-            var row = new Notification(Field(item, "id"), Field(item, "title"), Field(item, "state"), Field(item, "source"),
-                Field(item, "model", 48, allowEmpty: true), Field(item, "reasoningEffort", 16, allowEmpty: true));
+            static string OptionalField(JsonElement item, string name, int maxBytes)
+            {
+                if (!item.TryGetProperty(name, out var value) || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+                    return "";
+                if (value.ValueKind != JsonValueKind.String || value.GetString() is not { } text ||
+                    Encoding.UTF8.GetByteCount(text) > maxBytes || text.Any(char.IsControl))
+                    throw new InvalidDataException("naflexdeck.invalidCollection");
+                return text;
+            }
+            var row = new Notification(
+                Field(item, "id"),
+                Field(item, "title"),
+                Field(item, "state"),
+                Field(item, "source"),
+                Field(item, "model", 48, allowEmpty: true),
+                Field(item, "reasoningEffort", 16, allowEmpty: true),
+                OptionalField(item, "context", 64),
+                OptionalField(item, "detail", 32));
             if (!ids.Add(row.Id) || row.State is not ("working" or "ready" or "attention" or "read") ||
                 row.Source is not ("codex" or "antigravity" or "claude"))
                 throw new InvalidDataException("naflexdeck.invalidCollection");
@@ -233,8 +270,22 @@ internal static class PanelProtocol
         var items = new string[count];
         for (int i = 0; i < count; i++) items[i] = r.ReadTextString();
         r.ReadEndArray();
-        if (items.Distinct(StringComparer.Ordinal).Count() != count) throw Invalid();
+        if (!items.Distinct(StringComparer.Ordinal).Count().Equals(count)) throw Invalid();
         return items;
+    }
+
+    private static string ClampUtf8(string input, int maxBytes)
+    {
+        if (Encoding.UTF8.GetByteCount(input) <= maxBytes) return input;
+        var sb = new StringBuilder(Math.Min(input.Length, maxBytes));
+        var bytes = 0;
+        foreach (var rune in input.EnumerateRunes())
+        {
+            if (bytes + rune.Utf8SequenceLength > maxBytes) break;
+            sb.Append(rune.ToString());
+            bytes += rune.Utf8SequenceLength;
+        }
+        return sb.ToString();
     }
 
     private static InvalidDataException Invalid() => new("naflexdeck.invalidWire");

@@ -6,6 +6,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="NaSeqMen.Tests" />
     <ProjectReference Include="../NaSeqMen.Core/NaSeqMen.Core.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="../NaSeqMen.Nodes.Scripting/NaSeqMen.Nodes.Scripting.csproj" Private="false" ExcludeAssets="runtime" />
     <Compile Include="../NaSeqMen.Nodes.Codex/ReadOnlySqlite.cs" Link="ReadOnlySqlite.cs" />
     <Compile Include="../NaSeqMen.Nodes.Codex/ChatDisplayOrder.cs" Link="ChatDisplayOrder.cs" />
     <Compile Include="../NaSeqMen.Nodes.Codex/DesktopForeground.cs" Link="DesktopForeground.cs" />

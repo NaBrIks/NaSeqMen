@@ -84,7 +84,8 @@ builder.Services.AddSingleton(localization);
 builder.Services.AddSingleton(store);
 builder.Services.AddSingleton(engine);
 builder.Services.AddMcpServer().WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
-    .WithTools<DiagnosticsTools>();
+    .WithTools<DiagnosticsTools>()
+    .WithTools<NodeConfigTools>();
 
 var port = Environment.GetEnvironmentVariable("NASEQMEN_PORT") ?? "17980";
 var editorUrl = $"http://127.0.0.1:{port}";
@@ -235,6 +236,24 @@ app.MapPost("/api/nodes/{nodeId}/interact", async (string nodeId, InteractReques
     return ok ? Results.Ok(new { ok = true }) : Results.NotFound(new { ok = false, error = "Node not running" });
 });
 
+app.MapPost("/api/nodes/{nodeId}/parameters", async (string nodeId, UpdateNodeParametersRequest body, FlowEngine eng, WorkspaceStore st, CancellationToken ct) =>
+{
+    var result = await eng.UpdateNodeParametersAsync(nodeId, body.Parameters, body.ResetToDefaults, ct);
+    if (!result.Found)
+        return Results.NotFound(new { ok = false, found = false, error = "Node not found" });
+
+    await st.SaveAsync(eng.CurrentWorkspace, ct);
+    return Results.Ok(new
+    {
+        ok = true,
+        found = result.Found,
+        running = result.Running,
+        hotReloaded = result.HotReloaded,
+        status = result.Status,
+        widgetState = result.WidgetState,
+    });
+});
+
 app.MapGet("/api/debug", (FlowEngine eng) => Results.Ok(eng.GetDebugHistory()));
 
 app.MapDelete("/api/debug", (string? flowId, FlowEngine eng) =>
@@ -302,3 +321,4 @@ await app.RunAsync();
 
 public sealed record TriggerRequest(object? Payload);
 public sealed record InteractRequest(string Action, JsonElement? Data = null);
+public sealed record UpdateNodeParametersRequest(Dictionary<string, JsonElement?>? Parameters = null, bool ResetToDefaults = false);

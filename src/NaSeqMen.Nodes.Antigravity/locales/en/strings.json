@@ -3,7 +3,7 @@
   "nodes": {
     "antigravity.chats": {
       "displayName": "Antigravity Chats",
-      "description": "Reads recent Google Antigravity conversations, tracks app online presence, and opens a selected chat.",
+      "description": "Reads recent Google Antigravity conversations, tracks app online presence, and applies hot-reloadable classification rules.",
       "ports": {
         "read": { "label": "Read list" },
         "open": { "label": "Open chat" },
@@ -18,12 +18,16 @@
         "hideWhenOffline": {
           "label": "Hide chats when app is closed",
           "description": "Clear emitted chats while Google Antigravity has no live window, and reload automatically when it starts or updates."
+        },
+        "rulesScript": {
+          "label": "Classification Rules (C#)",
+          "description": "Unity-style class inheriting AntigravityChatBehavior to classify states, project context, and badges without rebuilding."
         }
       }
     },
     "desktop.chat-inbox": {
       "displayName": "Desktop Chat Inbox",
-      "description": "Combines chat lists from online desktop apps and routes the selected item to its source.",
+      "description": "Combines chat lists from online desktop apps, applies hot-reloadable sorting/filtering rules, and routes open requests.",
       "ports": {
         "snapshot": { "label": "Source snapshot" },
         "read": { "label": "Get chat list", "description": "Return the current combined list on the dedicated read output." },
@@ -31,6 +35,32 @@
         "open": { "label": "Open chat" },
         "notifications": { "label": "Notifications" },
         "sources": { "label": "Online sources", "description": "Publishes the current list and map of online desktop chat applications." }
+      },
+      "parameters": {
+        "rulesScript": {
+          "label": "Inbox Sort & Filter Rules (C#)",
+          "description": "Unity-style class inheriting ChatInboxBehavior to filter, prioritize, and sort combined chats live."
+        }
+      }
+    },
+    "desktop.chat-panel": {
+      "displayName": "Chat Panel Monitor",
+      "description": "Virtual panel monitor widget on the canvas showing live chat statuses, source filters, and click-to-open alongside the hardware deck.",
+      "ports": {
+        "notifications": { "label": "Notifications" },
+        "sources": { "label": "Online sources" },
+        "open": { "label": "Open" },
+        "snapshot": { "label": "Refresh" }
+      },
+      "parameters": {
+        "hideWorkingFromList": {
+          "label": "Hide working from list (legacy mode)",
+          "description": "When enabled, mirrors legacy firmware behavior by showing working chats only in header counters instead of the list."
+        },
+        "maxRows": {
+          "label": "Max Visible Rows",
+          "description": "Maximum number of rows rendered in the monitor widget."
+        }
       }
     }
   },
@@ -39,7 +69,10 @@
     "antigravity.app_offline": "Antigravity offline",
     "antigravity.source_unavailable": "Antigravity data unavailable",
     "antigravity.schema_unsupported": "Antigravity DB schema unsupported",
+    "antigravity.rules_compile_error": "Antigravity rule script compile error",
     "desktop.sources_online": "Online: {0}",
-    "desktop.sources_offline": "No chat apps online"
+    "desktop.sources_offline": "No chat apps online",
+    "desktop.rules_compile_error": "Inbox rule script compile error",
+    "desktop.panel_counts": "Panel: {0}"
   }
 }

@@ -96,8 +96,12 @@ public static class PluginLoader
 
         protected override Assembly? Load(AssemblyName assemblyName)
         {
-            // Share NaSeqMen.Core from the default host context so INodePlugin/INode/FlowMessage types match.
-            if (string.Equals(assemblyName.Name, CoreAssemblyName, StringComparison.OrdinalIgnoreCase))
+            // Share NaSeqMen.Core, NaSeqMen.Nodes.Scripting, and Roslyn from the default host context
+            // so INodePlugin/INode/FlowMessage and Unity-style rule base types match across plugins.
+            var name = assemblyName.Name;
+            if (string.Equals(name, CoreAssemblyName, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "NaSeqMen.Nodes.Scripting", StringComparison.OrdinalIgnoreCase) ||
+                (name is not null && name.StartsWith("Microsoft.CodeAnalysis", StringComparison.OrdinalIgnoreCase)))
                 return null;
 
             var assemblyPath = _resolver.ResolveAssemblyToPath(assemblyName);

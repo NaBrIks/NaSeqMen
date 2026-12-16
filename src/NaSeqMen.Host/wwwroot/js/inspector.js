@@ -183,10 +183,11 @@ function renderInspector(node, descriptor, callbacks) {
           });
           field.appendChild(sel);
         } else if (p.kind === "multiline") {
+          const isScriptParam = p.key === "rulesScript" || p.key === "code";
           const ta = document.createElement("textarea");
           ta.id = `node-parameter-${p.key}`;
           lbl.htmlFor = ta.id;
-          ta.rows = descriptor.widgetKind === "markdown" ? 5 : 8;
+          ta.rows = descriptor.widgetKind === "markdown" ? 5 : (isScriptParam ? 14 : 8);
           ta.className = "insp-code";
           ta.spellcheck = false;
           ta.value = val;
@@ -195,6 +196,167 @@ function renderInspector(node, descriptor, callbacks) {
             callbacks.onChanged();
           });
           field.appendChild(ta);
+
+          if (isScriptParam && callbacks.onApplyParameters) {
+            const bar = document.createElement("div");
+            bar.className = "insp-script-bar";
+
+            const applyBtn = document.createElement("button");
+            applyBtn.type = "button";
+            applyBtn.className = "btn-secondary insp-script-apply";
+            applyBtn.textContent = t("script.applyHot");
+
+            const resetBtn = document.createElement("button");
+            resetBtn.type = "button";
+            resetBtn.className = "btn-secondary";
+            resetBtn.textContent = t("script.resetDefault");
+
+            const statusEl = document.createElement("span");
+            statusEl.className = "insp-script-status";
+
+            const updateCompileBanner = (ws) => {
+              if (ws?.compileError) {
+                statusEl.classList.add("is-err");
+                statusEl.classList.remove("is-ok");
+                statusEl.textContent = ws.compileError;
+                statusEl.title = ws.compileError;
+              } else {
+                statusEl.classList.remove("is-err");
+              }
+            };
+
+            applyBtn.addEventListener("click", async () => {
+              applyBtn.disabled = true;
+              statusEl.classList.remove("is-err", "is-ok");
+              statusEl.textContent = t("script.compiling");
+              try {
+                const res = await callbacks.onApplyParameters(node.id, { [p.key]: ta.value }, false);
+                const err = res?.widgetState?.compileError;
+                if (err) {
+                  statusEl.classList.add("is-err");
+                  statusEl.textContent = err;
+                } else {
+                  statusEl.classList.add("is-ok");
+                  statusEl.textContent = res?.hotReloaded ? t("script.hotApplied") : t("script.saved");
+                }
+              } finally {
+                applyBtn.disabled = false;
+              }
+            });
+
+            resetBtn.addEventListener("click", async () => {
+              const defVal = p.defaultValue ?? "";
+              ta.value = defVal;
+              node.parameters[p.key] = defVal;
+              if (callbacks.onApplyParameters) {
+                const res = await callbacks.onApplyParameters(node.id, { [p.key]: defVal }, false);
+                if (!res?.widgetState?.compileError) {
+                  statusEl.classList.remove("is-err");
+                  statusEl.classList.add("is-ok");
+                  statusEl.textContent = t("script.resetOk");
+                }
+              } else {
+                callbacks.onChanged();
+              }
+            });
+
+            bar.append(applyBtn, resetBtn, statusEl);
+            field.appendChild(bar);
+
+            const ws = callbacks.getWidgetState ? callbacks.getWidgetState(node.id) : null;
+            updateCompileBanner(ws);
+
+            // Unity-style live fields inspector for chat rule scripts
+            if (p.key === "rulesScript") {
+              const fieldsBox = document.createElement("details");
+              fieldsBox.className = "key-builder-details insp-live-fields";
+              fieldsBox.open = true;
+              const sum = document.createElement("summary");
+              sum.textContent = ws?.baseClass
+                ? `${t("script.baseFields")} (${ws.baseClass})`
+                : t("script.baseFields");
+              const body = document.createElement("div");
+              body.className = "insp-fields-body";
+              fieldsBox.append(sum, body);
+
+              const renderSamples = (stateObj) => {
+                body.innerHTML = "";
+                updateCompileBanner(stateObj);
+                const samples = stateObj?.liveSamples;
+                if (!Array.isArray(samples) || samples.length === 0) {
+                  body.innerHTML = `<div class="insp-desc">${t("script.noSamples")}</div>`;
+                  return;
+                }
+
+                let activeIdx = Number(fieldsBox.dataset.sampleIdx || 0);
+                if (activeIdx >= samples.length) activeIdx = 0;
+
+                const sel = document.createElement("select");
+                sel.className = "insp-sample-select";
+                samples.forEach((s, idx) => {
+                  const opt = document.createElement("option");
+                  opt.value = String(idx);
+                  opt.textContent = s.label || `#${idx + 1}`;
+                  if (idx === activeIdx) opt.selected = true;
+                  sel.appendChild(opt);
+                });
+
+                const tbl = document.createElement("div");
+                tbl.className = "insp-fields-table";
+
+                const drawTable = (idx) => {
+                  const fMap = samples[idx]?.fields || {};
+                  tbl.innerHTML = "";
+                  for (const [k, v] of Object.entries(fMap)) {
+                    const row = document.createElement("div");
+                    row.className = "insp-field-kv";
+                    const keyBtn = document.createElement("button");
+                    keyBtn.type = "button";
+                    keyBtn.className = "insp-field-key";
+                    keyBtn.textContent = k;
+                    if (!k.startsWith("→")) {
+                      keyBtn.title = t("script.insertField");
+                      keyBtn.addEventListener("click", () => {
+                        const start = ta.selectionStart ?? ta.value.length;
+                        const end = ta.selectionEnd ?? ta.value.length;
+                        ta.setRangeText(k, start, end, "end");
+                        ta.focus();
+                        node.parameters[p.key] = ta.value;
+                        callbacks.onChanged();
+                      });
+                    } else {
+                      row.classList.add("is-output");
+                    }
+                    const valEl = document.createElement("span");
+                    valEl.className = "insp-field-val";
+                    const textVal = v === null || v === undefined || v === "" ? "—" : String(v);
+                    valEl.textContent = textVal;
+                    valEl.title = textVal;
+                    row.append(keyBtn, valEl);
+                    tbl.appendChild(row);
+                  }
+                };
+
+                sel.addEventListener("change", () => {
+                  activeIdx = Number(sel.value);
+                  fieldsBox.dataset.sampleIdx = String(activeIdx);
+                  drawTable(activeIdx);
+                });
+
+                drawTable(activeIdx);
+                body.append(sel, tbl);
+              };
+
+              renderSamples(ws);
+              window.InspectorLiveRefresh = (updatedNodeId, nextState) => {
+                if (updatedNodeId === node.id && body.isConnected) {
+                  renderSamples(nextState);
+                }
+              };
+
+              field.appendChild(fieldsBox);
+            }
+          }
         } else if ((p.kind === "key" || p.kind === "keyCombo") && typeof KeyPicker !== "undefined") {
           const ctrl = KeyPicker.createInspectorControl(val, p.placeholder, p.kind, (nextVal) => {
             node.parameters[p.key] = nextVal;

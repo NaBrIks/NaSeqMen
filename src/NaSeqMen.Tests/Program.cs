@@ -17,6 +17,7 @@ internal static class Program
             ("CodexChats", [("Acknowledge opened turn, order, restore and new completion", CodexReadTests.AcknowledgeTurn),
                 ("Keep recently opened chats below unread completions", CodexReadTests.PrioritizeAttentionAndCompletions)]),
             ("ChatPresenceAndSchemaTests", ChatPresenceAndSchemaTests.GetTests()),
+            ("ChatScriptAndMonitorTests", ChatScriptAndMonitorTests.GetTests()),
             ("ScriptingAndControlsTests", ScriptingAndControlsTests.GetTests()),
             ("PluginLoaderTests", PluginLoaderTests.GetTests()),
             ("NodeLocalizationTests", NodeLocalizationTests.GetTests()),

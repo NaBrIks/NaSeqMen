@@ -293,6 +293,21 @@ function handleSelectionChange(node) {
     onDelete: () => canvas.deleteSelection(),
     onOpenHelp: (typeId) => HelpPanel.showNode(typeId, true),
     getWidgetState: (id) => widgetStates.get(id) || null,
+    onApplyParameters: async (nodeId, patch, resetToDefaults = false) => {
+      const res = await Api.updateNodeParameters(nodeId, patch, resetToDefaults);
+      if (res?.widgetState) {
+        widgetStates.set(nodeId, res.widgetState);
+        NodeWidgets.applyState(nodeId, res.widgetState);
+      }
+      if (res?.status !== undefined) {
+        nodeStatuses.set(nodeId, res.status);
+        canvas.updateNodeStatus(nodeId, res.status);
+      }
+      if (res?.ok && !dirty) {
+        setDirty(false);
+      }
+      return res;
+    },
   });
 }
 
@@ -356,6 +371,24 @@ function handleEngineEvent(evt) {
   } else if (evt.kind === "node.widget") {
     widgetStates.set(evt.data.nodeId, evt.data.state);
     NodeWidgets.applyState(evt.data.nodeId, evt.data.state);
+    if (canvas.selectedNodeIds.size === 1 && canvas.selectedNodeIds.has(evt.data.nodeId)) {
+      window.InspectorLiveRefresh?.(evt.data.nodeId, evt.data.state);
+    }
+  } else if (evt.kind === "node.parameters") {
+    const nid = evt.data?.nodeId;
+    const nextParams = evt.data?.parameters;
+    if (nid && nextParams) {
+      for (const flow of workspace?.flows || []) {
+        const targetNode = flow.nodes.find((n) => n.id === nid);
+        if (targetNode) {
+          targetNode.parameters = nextParams;
+          if (canvas.selectedNodeIds.size === 1 && canvas.selectedNodeIds.has(nid)) {
+            handleSelectionChange(targetNode);
+          }
+          break;
+        }
+      }
+    }
   } else if (evt.kind === "engine.state" || evt.kind === "engine.deployed") {
     if (evt.kind === "engine.deployed") portValues.reset();
     if (typeof evt.data?.paused === "boolean") {

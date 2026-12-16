@@ -13,6 +13,7 @@ public sealed class AntigravityNodesPlugin : INodePlugin
     {
         yield return () => new AntigravityChatsNode();
         yield return () => new ChatInboxNode();
+        yield return () => new ChatPanelMonitorNode();
     }
 
     public Task<object?> HandleActionAsync(string action, JsonElement? data, CancellationToken cancellationToken)

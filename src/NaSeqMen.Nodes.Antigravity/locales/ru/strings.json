@@ -3,7 +3,7 @@
   "nodes": {
     "antigravity.chats": {
       "displayName": "Чаты Antigravity",
-      "description": "Отслеживает запуск Google Antigravity, читает список недавних бесед и открывает выбранный чат.",
+      "description": "Отслеживает запуск Google Antigravity, читает беседы и применяет горячо обновляемые правила классификации.",
       "ports": {
         "read": { "label": "Прочитать список" },
         "open": { "label": "Открыть чат" },
@@ -18,12 +18,16 @@
         "hideWhenOffline": {
           "label": "Скрывать чаты при закрытом приложении",
           "description": "Очищать список, пока окно Google Antigravity не запущено, и автоматически перечитывать при запуске или после обновления."
+        },
+        "rulesScript": {
+          "label": "Правила классификации (C#)",
+          "description": "Класс в стиле Unity от AntigravityChatBehavior для настройки статусов, контекста и меток без пересборки."
         }
       }
     },
     "desktop.chat-inbox": {
       "displayName": "Общий список чатов",
-      "description": "Объединяет списки чатов запущенных приложений и открывает выбранный чат в его приложении.",
+      "description": "Объединяет списки чатов запущенных приложений, сортирует их по правилам C# и открывает выбранный чат в источнике.",
       "ports": {
         "snapshot": { "label": "Список источника" },
         "read": { "label": "Запросить список", "description": "Выдать текущий объединённый список на отдельный выход для чтения." },
@@ -31,6 +35,32 @@
         "open": { "label": "Открыть чат" },
         "notifications": { "label": "Уведомления" },
         "sources": { "label": "Онлайн-источники", "description": "Передаёт список и карту подключённых настольных приложений чатов." }
+      },
+      "parameters": {
+        "rulesScript": {
+          "label": "Правила сортировки и фильтрации (C#)",
+          "description": "Класс в стиле Unity от ChatInboxBehavior для живой фильтрации, приоритизации и сортировки чатов."
+        }
+      }
+    },
+    "desktop.chat-panel": {
+      "displayName": "Монитор пульта чатов",
+      "description": "Виртуальный блок внешнего экрана прямо на схеме: показывает живые статусы чатов, фильтры источников и открытие по клику.",
+      "ports": {
+        "notifications": { "label": "Уведомления" },
+        "sources": { "label": "Онлайн-источники" },
+        "open": { "label": "Открыть" },
+        "snapshot": { "label": "Обновить" }
+      },
+      "parameters": {
+        "hideWorkingFromList": {
+          "label": "Скрывать думающие из списка (старый режим)",
+          "description": "Повторяет старое поведение прошивки, оставляя думающие чаты только в счётчике шапки."
+        },
+        "maxRows": {
+          "label": "Максимум строк",
+          "description": "Ограничение числа отображаемых карточек чатов в виджете."
+        }
       }
     }
   },
@@ -39,7 +69,10 @@
     "antigravity.app_offline": "Antigravity не запущен",
     "antigravity.source_unavailable": "Данные Antigravity недоступны",
     "antigravity.schema_unsupported": "Схема БД Antigravity не поддерживается",
+    "antigravity.rules_compile_error": "Ошибка компиляции правил Antigravity",
     "desktop.sources_online": "В сети: {0}",
-    "desktop.sources_offline": "Приложения чатов не запущены"
+    "desktop.sources_offline": "Приложения чатов не запущены",
+    "desktop.rules_compile_error": "Ошибка компиляции правил инбокса",
+    "desktop.panel_counts": "Экран: {0}"
   }
 }

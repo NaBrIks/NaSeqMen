@@ -29,6 +29,10 @@
         "hideWhenOffline": {
           "label": "Hide chats when app is closed",
           "description": "Clear emitted chats while Codex Desktop has no live window, and reload automatically when it starts or updates."
+        },
+        "rulesScript": {
+          "label": "Classification Rules (C#)",
+          "description": "Unity-style class inheriting CodexChatBehavior to classify states, project/branch context, and badges without rebuilding."
         }
       }
     }
@@ -37,6 +41,7 @@
     "codex.source_connected": "Codex online",
     "codex.app_offline": "Codex offline",
     "codex.source_unavailable": "Codex data unavailable",
-    "codex.schema_unsupported": "Codex DB schema unsupported"
+    "codex.schema_unsupported": "Codex DB schema unsupported",
+    "codex.rules_compile_error": "Codex rule script compile error"
   }
 }

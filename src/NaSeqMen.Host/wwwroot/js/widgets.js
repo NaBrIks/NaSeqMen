@@ -23,6 +23,8 @@ const NodeWidgets = {
       this._buildHotkeySwitch(host, node);
     } else if (kind === "input-probe") {
       this._buildInputProbe(host, node, interactFn);
+    } else if (kind === "chat-panel") {
+      this._buildChatPanel(host, node, interactFn);
     } else {
       return null;
     }
@@ -216,6 +218,32 @@ const NodeWidgets = {
       e.stopPropagation();
       interactFn(node.id, "clear");
     });
+  },
+
+  _buildChatPanel(host, node, interactFn) {
+    host._interactFn = interactFn;
+    host.innerHTML = `
+      <div class="cpanel-head">
+        <div class="cpanel-sources"></div>
+        <div class="cpanel-actions">
+          <button type="button" class="mini-btn cpanel-mode-btn" title="${t("cpanel.modeCompact")}">≡</button>
+          <button type="button" class="mini-btn cpanel-refresh" title="${t("cpanel.refresh")}">↻</button>
+        </div>
+      </div>
+      <div class="cpanel-summary"></div>
+      <div class="cpanel-list"><div class="cpanel-empty">${t("cpanel.waiting")}</div></div>
+    `;
+    host.querySelector(".cpanel-mode-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      interactFn(node.id, "toggleMode");
+    });
+    host.querySelector(".cpanel-refresh").addEventListener("click", (e) => {
+      e.stopPropagation();
+      interactFn(node.id, "refresh");
+    });
+    const listEl = host.querySelector(".cpanel-list");
+    listEl.addEventListener("wheel", (e) => e.stopPropagation(), { passive: true });
+    listEl.addEventListener("mousedown", (e) => e.stopPropagation());
   },
 
   applyState(nodeId, state) {
@@ -424,6 +452,164 @@ const NodeWidgets = {
           term.scrollTop = term.scrollHeight;
         }
       }
+    } else if (kind === "chat-panel") {
+      this._applyChatPanelState(host, nodeId, state);
+    }
+  },
+
+  _applyChatPanelState(host, nodeId, state) {
+    const srcEl = host.querySelector(".cpanel-sources");
+    const modeBtn = host.querySelector(".cpanel-mode-btn");
+    const sumEl = host.querySelector(".cpanel-summary");
+    const listEl = host.querySelector(".cpanel-list");
+    const interactFn = host._interactFn;
+    const online = new Set(state.onlineSources || []);
+    const activeFilter = state.filter || "all";
+    const expanded = Boolean(state.expanded);
+    const bySource = state.counts?.bySource || {};
+
+    if (modeBtn) {
+      modeBtn.classList.toggle("is-active", expanded);
+      modeBtn.textContent = expanded ? "☰" : "≡";
+      modeBtn.title = t(expanded ? "cpanel.modeExpanded" : "cpanel.modeCompact");
+    }
+
+    if (srcEl) {
+      srcEl.innerHTML = "";
+      const pills = [
+        { key: "all", label: t("cpanel.all"), showAlways: true },
+        { key: "codex", label: "Codex", showAlways: true },
+        { key: "antigravity", label: "AGY", showAlways: true },
+        { key: "claude", label: "Claude", showAlways: online.has("claude") || (bySource.claude?.total || 0) > 0 },
+      ];
+      for (const p of pills) {
+        if (!p.showAlways) continue;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const isOnline = p.key === "all" ? online.size > 0 : online.has(p.key);
+        btn.className = `cpanel-src-pill${activeFilter === p.key ? " is-active" : ""}${isOnline ? " is-online" : " is-offline"}`;
+        btn.disabled = p.key !== "all" && !isOnline && (bySource[p.key]?.total || 0) === 0;
+        const dot = p.key === "all" ? "" : `<span class="cpanel-src-dot"></span>`;
+        const cnt = p.key === "all" ? (state.counts?.total ?? 0) : (bySource[p.key]?.total ?? 0);
+        btn.innerHTML = `${dot}<span>${p.label}</span><span class="cpanel-src-cnt">${cnt}</span>`;
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          interactFn?.(nodeId, "filter", { source: p.key });
+        });
+        srcEl.appendChild(btn);
+      }
+    }
+
+    if (sumEl) {
+      const c = state.counts || {};
+      sumEl.innerHTML = `
+        <span class="cpanel-stat st-attention" title="${t("cpanel.stateAttention")}">! ${c.attention ?? 0}</span>
+        <span class="cpanel-stat st-working" title="${t("cpanel.stateWorking")}">⟳ ${c.working ?? 0}</span>
+        <span class="cpanel-stat st-ready" title="${t("cpanel.stateReady")}">● ${c.ready ?? 0}</span>
+        <span class="cpanel-stat st-read" title="${t("cpanel.stateRead")}">✓ ${c.read ?? 0}</span>
+        ${state.hideWorkingFromList ? `<span class="cpanel-legacy-tag">${t("cpanel.legacyMode")}</span>` : ""}
+      `;
+    }
+
+    if (listEl) {
+      const rows = Array.isArray(state.rows) ? state.rows : [];
+      if (rows.length === 0) {
+        listEl.innerHTML = `<div class="cpanel-empty">${t("cpanel.empty")}</div>`;
+        return;
+      }
+
+      const stateMarks = {
+        attention: "!",
+        working: "⟳",
+        ready: "●",
+        read: "",
+      };
+
+      const prevScroll = listEl.scrollTop;
+      listEl.innerHTML = "";
+      for (const r of rows) {
+        const mark = stateMarks[r.state] ?? "";
+        const rawDetail = String(r.detail || "").trim();
+        let ageText = "";
+        let flagsText = rawDetail;
+        const ageMatch = rawDetail.match(/(?:^|\s·\s)(now|\d+[mhd])$/);
+        if (ageMatch) {
+          ageText = ageMatch[1];
+          flagsText = rawDetail.slice(0, ageMatch.index).trim();
+        }
+        const rawCtx = String(r.context || "").trim();
+        const shortProj = rawCtx.split("·")[0].trim();
+        const modelText = [r.model, r.reasoningEffort].filter(Boolean).join(" ");
+
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = `cpanel-row st-${r.state}${expanded ? " is-expanded" : " is-compact"}`;
+        item.title = `${r.source} · ${r.title}${rawCtx ? "\n" + rawCtx : ""}${rawDetail ? "\n" + rawDetail : ""}`;
+
+        const top = document.createElement("div");
+        top.className = "cpanel-row-top";
+
+        const markEl = document.createElement("span");
+        markEl.className = `cpanel-mark st-${r.state}`;
+        markEl.textContent = mark;
+
+        const srcTag = document.createElement("span");
+        srcTag.className = `cpanel-src-tag src-${r.source}`;
+        srcTag.textContent = r.source === "antigravity" ? "AGY" : r.source === "codex" ? "CDX" : r.source.toUpperCase();
+
+        const titleEl = document.createElement("span");
+        titleEl.className = "cpanel-row-title";
+        titleEl.textContent = r.title;
+
+        top.append(markEl, srcTag, titleEl);
+
+        if (!expanded) {
+          if (shortProj) {
+            const projEl = document.createElement("span");
+            projEl.className = "cpanel-row-proj";
+            projEl.textContent = shortProj;
+            top.appendChild(projEl);
+          }
+          if (modelText) {
+            const mdlEl = document.createElement("span");
+            mdlEl.className = "cpanel-row-model";
+            mdlEl.textContent = modelText;
+            top.appendChild(mdlEl);
+          }
+          const ageEl = document.createElement("span");
+          ageEl.className = "cpanel-row-age";
+          ageEl.textContent = ageText;
+          top.appendChild(ageEl);
+          item.appendChild(top);
+        } else {
+          if (flagsText) {
+            const flgEl = document.createElement("span");
+            flgEl.className = "cpanel-row-flags";
+            flgEl.textContent = flagsText;
+            top.appendChild(flgEl);
+          }
+          const ageEl = document.createElement("span");
+          ageEl.className = "cpanel-row-age";
+          ageEl.textContent = ageText;
+          top.appendChild(ageEl);
+          item.appendChild(top);
+
+          const metaParts = [rawCtx, modelText].filter(Boolean);
+          if (metaParts.length > 0) {
+            const meta = document.createElement("div");
+            meta.className = "cpanel-row-meta";
+            meta.textContent = metaParts.join(" · ");
+            item.appendChild(meta);
+          }
+        }
+
+        item.addEventListener("click", (e) => {
+          e.stopPropagation();
+          interactFn?.(nodeId, "open", { id: r.id });
+        });
+        listEl.appendChild(item);
+      }
+      listEl.scrollTop = prevScroll;
     }
   },
 };

@@ -10,7 +10,10 @@ namespace NaSeqMen.Nodes.Codex;
 
 internal sealed record ChatNotification(string Id, string Title, string State, Guid ThreadId, string TurnId,
     bool? DesktopUnread = null, DateTimeOffset? OpenedAt = null, bool AwaitingAnswer = false,
-    string Model = "", string ReasoningEffort = "", DateTimeOffset? RecencyAt = null);
+    string Model = "", string ReasoningEffort = "", DateTimeOffset? RecencyAt = null,
+    string RawStatus = "", string WorkspaceName = "", string WorkspacePath = "", string GitBranch = "",
+    long TokensUsed = 0, bool IsPinned = false, DateTimeOffset? TurnCompletedAt = null,
+    string Context = "", string Detail = "", int Priority = 0);
 
 internal static class CodexDesktopSource
 {
@@ -111,8 +114,9 @@ internal static class CodexDesktopSource
                 if (string.IsNullOrWhiteSpace(title))
                     continue;
 
+                var rawStatus = cursor.Text(3);
                 var turnId = cursor.Text(2);
-                var state = cursor.Text(3) switch
+                var state = rawStatus switch
                 {
                     "inProgress" => "working",
                     "completed" => "ready",
@@ -122,11 +126,23 @@ internal static class CodexDesktopSource
                 var awaitingAnswer = state == "working" && hasQuestionProbe && cursor.Text(4) == "1" &&
                     CodexQuestions.IsPending(db, threadId, turnId, cancellationToken);
                 var recencyAt = ParseUnixTimestamp(cursor.Text(7), recencyInMilliseconds);
+                var (workspaceName, workspacePath) = ExtractWorkspace(cursor.Text(8));
+                var gitBranch = DisplayText(cursor.Text(9).Trim(), 32);
+                var tokensUsed = long.TryParse(cursor.Text(10), NumberStyles.Integer, CultureInfo.InvariantCulture, out var tok) ? tok : 0L;
+                var isPinned = cursor.Text(11) == "1";
+                var turnCompletedAt = ParseUnixTimestamp(cursor.Text(12), inMilliseconds: null);
                 notifications.Add(new ChatNotification(id, title, state, threadId, turnId, unread?.Contains(threadId),
                     AwaitingAnswer: awaitingAnswer,
                     Model: DisplayText(cursor.Text(5).Trim(), 48),
                     ReasoningEffort: DisplayText(cursor.Text(6).Trim(), 16),
-                    RecencyAt: recencyAt));
+                    RecencyAt: recencyAt,
+                    RawStatus: rawStatus,
+                    WorkspaceName: workspaceName,
+                    WorkspacePath: workspacePath,
+                    GitBranch: gitBranch,
+                    TokensUsed: tokensUsed,
+                    IsPinned: isPinned,
+                    TurnCompletedAt: turnCompletedAt));
             }
 
             rows = notifications.ToArray();
@@ -155,12 +171,17 @@ internal static class CodexDesktopSource
         var modelExpr = tCols.Contains("model") ? "COALESCE(t.model, '')" : "''";
         var effortExpr = tCols.Contains("reasoning_effort") ? "COALESCE(t.reasoning_effort, '')" : "''";
         var (recencyExpr, recencyMs) = tCols.Contains("recency_at_ms")
-            ? ("COALESCE(CAST(t.recency_at_ms AS TEXT), '')", true)
+            ? ("COALESCE(CAST(t.recency_at_ms AS TEXT), '')", (bool?)true)
             : tCols.Contains("updated_at_ms")
-                ? ("COALESCE(CAST(t.updated_at_ms AS TEXT), '')", true)
+                ? ("COALESCE(CAST(t.updated_at_ms AS TEXT), '')", (bool?)true)
                 : tCols.Contains("updated_at")
-                    ? ("COALESCE(CAST(t.updated_at AS TEXT), '')", false)
-                    : ("''", true);
+                    ? ("COALESCE(CAST(t.updated_at AS TEXT), '')", (bool?)false)
+                    : ("''", (bool?)true);
+        var cwdExpr = tCols.Contains("cwd") ? "COALESCE(t.cwd, '')" : "''";
+        var branchExpr = tCols.Contains("git_branch") ? "COALESCE(t.git_branch, '')" : "''";
+        var tokensExpr = tCols.Contains("tokens_used") ? "COALESCE(CAST(t.tokens_used AS TEXT), '0')" : "'0'";
+        var pinnedExpr = tCols.Contains("is_pinned") ? "COALESCE(CAST(t.is_pinned AS TEXT), '0')" : "'0'";
+        var completedExpr = uCols.Contains("completed_at") ? "COALESCE(CAST(u.completed_at AS TEXT), '')" : "''";
         var latestOrderCol = uCols.Contains("rollout_ordinal") ? "rollout_ordinal" : "rowid";
 
         var where = new List<string>
@@ -190,7 +211,8 @@ internal static class CodexDesktopSource
             SELECT t.id, {titleExpr}, u.turn_id, u.status,
               {probeExpr},
               {modelExpr}, {effortExpr},
-              {recencyExpr}
+              {recencyExpr},
+              {cwdExpr}, {branchExpr}, {tokensExpr}, {pinnedExpr}, {completedExpr}
             FROM threads AS t
             JOIN history.thread_turns AS u ON u.thread_id = t.id AND u.{latestOrderCol} = (
                 SELECT max(latest.{latestOrderCol}) FROM history.thread_turns AS latest WHERE latest.thread_id = t.id
@@ -198,19 +220,20 @@ internal static class CodexDesktopSource
             WHERE {string.Join(" AND ", where)}
             ORDER BY {orderBy}
             """;
-        return (sql, recencyMs);
+        return (sql, recencyMs == true);
     }
 
-    private static DateTimeOffset? ParseUnixTimestamp(string raw, bool inMilliseconds)
+    private static DateTimeOffset? ParseUnixTimestamp(string raw, bool? inMilliseconds)
     {
         if (string.IsNullOrWhiteSpace(raw) ||
             !long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ||
             value <= 0)
             return null;
 
+        var isMs = inMilliseconds ?? value > 10_000_000_000L;
         try
         {
-            return inMilliseconds
+            return isMs
                 ? DateTimeOffset.FromUnixTimeMilliseconds(value)
                 : DateTimeOffset.FromUnixTimeSeconds(value);
         }
@@ -218,6 +241,22 @@ internal static class CodexDesktopSource
         {
             return null;
         }
+    }
+
+    internal static (string Name, string FullPath) ExtractWorkspace(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return ("", "");
+
+        var path = raw.Trim();
+        if (path.StartsWith(@"\\?\", StringComparison.Ordinal))
+            path = path[4..];
+        path = path.TrimEnd('/', '\\');
+        if (string.IsNullOrWhiteSpace(path))
+            return ("", "");
+
+        var name = Path.GetFileName(path);
+        return (string.IsNullOrWhiteSpace(name) ? path : name, path);
     }
 
     internal static string ThreadUri(Guid id) => $"codex://threads/{id:D}";

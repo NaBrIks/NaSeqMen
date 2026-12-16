@@ -32,6 +32,7 @@ const NODE_TYPE_ICONS = new Map([
   ["codex.chats", "ti ti-messages"],
   ["antigravity.chats", "ti ti-messages"],
   ["desktop.chat-inbox", "ti ti-inbox"],
+  ["desktop.chat-panel", "ti ti-device-tablet"],
 ]);
 
 function getPortColor(dataType) {
@@ -203,6 +204,8 @@ class NodeCanvas {
     if (node.width && node.width >= 120) {
       el.classList.add("has-custom-width");
       el.style.width = `${Math.round(node.width)}px`;
+    } else if (desc?.widgetKind === "chat-panel") {
+      el.classList.add("chat-panel-card");
     }
 
     el.dataset.nodeId = node.id;
@@ -866,7 +869,7 @@ class NodeCanvas {
       if (this.resizeState) {
         const dx = (e.clientX - this.resizeState.startX) / this.scale;
         if (Math.abs(dx) > 1) this.resizeState.moved = true;
-        const nextW = Math.round(Math.max(120, Math.min(560, this.resizeState.startWidth + dx)));
+        const nextW = Math.round(Math.max(120, Math.min(1400, this.resizeState.startWidth + dx)));
         this.resizeState.node.width = nextW;
         this.resizeState.card.classList.add("has-custom-width");
         this.resizeState.card.style.width = `${nextW}px`;

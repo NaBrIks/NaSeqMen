@@ -30,8 +30,10 @@ public sealed class FlowEngine : IAsyncDisposable
     private CancellationTokenSource? _runCts;
     private volatile bool _isPaused;
 
-    private sealed record RunningNode(string FlowId, NodeInstance Instance, INode Node);
+    private sealed record RunningNode(string FlowId, NodeInstance Instance, INode Node, NodeContext Context);
     private sealed record EdgeBinding(string FlowId, EdgeConnection Edge);
+
+    public sealed record NodeParameterUpdateResult(bool Found, bool Running, bool HotReloaded, string? Status, object? WidgetState);
 
     public FlowEngine(NodeRegistry registry, IDeviceChangeMonitor? deviceMonitor = null)
     {
@@ -147,7 +149,7 @@ public sealed class FlowEngine : IAsyncDisposable
                         deviceMonitor: _deviceMonitor);
 
                     await node.InitializeAsync(ctx, ct);
-                    nodes[inst.Id] = new RunningNode(flow.Id, inst, node);
+                    nodes[inst.Id] = new RunningNode(flow.Id, inst, node, ctx);
                 }
 
                 foreach (var edge in flow.Edges)
@@ -247,6 +249,90 @@ public sealed class FlowEngine : IAsyncDisposable
 
         await running.Node.OnInteractAsync(action, data, cancellationToken);
         return true;
+    }
+
+    public async Task<NodeParameterUpdateResult> UpdateNodeParametersAsync(
+        string nodeId,
+        IReadOnlyDictionary<string, JsonElement?>? patch,
+        bool resetToDefaults = false,
+        CancellationToken cancellationToken = default)
+    {
+        await _deployLock.WaitAsync(cancellationToken);
+        try
+        {
+            NodeInstance? targetInst = null;
+            foreach (var flow in _workspace.Flows)
+            {
+                targetInst = flow.Nodes.FirstOrDefault(n => n.Id == nodeId);
+                if (targetInst is not null)
+                    break;
+            }
+
+            if (targetInst is null)
+                return new NodeParameterUpdateResult(false, false, false, null, null);
+
+            if (resetToDefaults)
+                targetInst.Parameters.Clear();
+
+            if (patch is not null)
+            {
+                foreach (var (key, val) in patch)
+                {
+                    if (val is null || val.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+                        targetInst.Parameters.Remove(key);
+                    else
+                        targetInst.Parameters[key] = val.Value.Clone();
+                }
+            }
+
+            Broadcast(new EngineStreamEvent
+            {
+                Kind = "node.parameters",
+                Data = new { nodeId, parameters = new Dictionary<string, JsonElement>(targetInst.Parameters, StringComparer.Ordinal) },
+            });
+
+            if (!_isPaused && _runningNodes.TryGetValue(nodeId, out var rn))
+            {
+                var ct = _runCts?.Token ?? cancellationToken;
+                rn.Context.UpdateParameters(new Dictionary<string, JsonElement>(targetInst.Parameters, StringComparer.Ordinal));
+
+                bool hotReloaded;
+                if (rn.Node.SupportsHotReload)
+                {
+                    await rn.Node.OnParametersUpdatedAsync(ct);
+                    hotReloaded = true;
+                }
+                else
+                {
+                    try { await rn.Node.StopAsync(CancellationToken.None); } catch { }
+                    try { await rn.Node.DisposeAsync(); } catch { }
+
+                    var replacement = _registry.CreateNode(targetInst.TypeId)
+                        ?? throw new InvalidOperationException($"Unknown node type '{targetInst.TypeId}'.");
+                    await replacement.InitializeAsync(rn.Context, ct);
+
+                    var updated = new Dictionary<string, RunningNode>(_runningNodes, StringComparer.Ordinal)
+                    {
+                        [nodeId] = rn with { Node = replacement },
+                    };
+                    _runningNodes = updated;
+                    await replacement.StartAsync(ct);
+                    hotReloaded = false;
+                }
+
+                _nodeStatuses.TryGetValue(nodeId, out var status);
+                _widgetStates.TryGetValue(nodeId, out var widget);
+                return new NodeParameterUpdateResult(true, true, hotReloaded, status, widget);
+            }
+
+            _nodeStatuses.TryGetValue(nodeId, out var st);
+            _widgetStates.TryGetValue(nodeId, out var w);
+            return new NodeParameterUpdateResult(true, false, false, st, w);
+        }
+        finally
+        {
+            _deployLock.Release();
+        }
     }
 
     private async Task RouteMessageAsync(string fromNodeId, string fromPortId, FlowMessage message, CancellationToken cancellationToken)

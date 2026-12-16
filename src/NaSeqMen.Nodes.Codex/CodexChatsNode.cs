@@ -4,17 +4,56 @@ using System.Text.Json;
 using NaSeqMen.Core.Messages;
 using NaSeqMen.Core.Nodes;
 using NaSeqMen.Nodes.Conversations;
+using NaSeqMen.Nodes.Scripting;
 
 namespace NaSeqMen.Nodes.Codex;
 
 internal sealed class CodexChatsNode : NodeBase
 {
+    internal const string DefaultRulesScript = """
+        public class CodexRules : CodexChatBehavior
+        {
+            public override void Evaluate()
+            {
+                if (AwaitingAnswer)
+                {
+                    ChatState = "attention";
+                }
+                else if (TurnStatus == "inProgress")
+                {
+                    ChatState = "working";
+                }
+                else if (TurnStatus is "failed" or "interrupted")
+                {
+                    ChatState = PreviousOpened || PreviousRead ? "read" : "attention";
+                }
+                else if (PreviousRead || PreviousOpened)
+                {
+                    ChatState = "read";
+                    OpenedAt = MaxTime(OpenedFromPanelAt, TurnCompletedAt ?? UpdatedAt);
+                }
+                else
+                {
+                    ChatState = "ready";
+                }
+
+                ContextText = JoinParts(Workspace, GitBranch);
+                DetailText = JoinParts(
+                    IsPinned ? "★" : null,
+                    TurnStatus == "interrupted" ? "stop" : TurnStatus == "failed" ? "err" : null,
+                    Age(TurnCompletedAt ?? UpdatedAt));
+            }
+        }
+        """;
+
     private static readonly Func<DesktopAppPresence> AlwaysOnlineFallback =
         static () => new DesktopAppPresence(true, 1, 1, null, null);
 
     private readonly CodexInbox _inbox;
     private readonly Func<DesktopAppPresence> _probe;
     private readonly SemaphoreSlim _refresh = new(1);
+    private readonly ScriptRuleEngine<CodexChatBehavior> _ruleEngine = new(DefaultRulesScript);
+    private readonly Dictionary<string, object?> _scriptState = new(StringComparer.Ordinal);
     private CancellationTokenSource? _lifetime;
     private Task? _poll;
     private ChatNotification[]? _last;
@@ -31,6 +70,8 @@ internal sealed class CodexChatsNode : NodeBase
         _probe = probe ?? AlwaysOnlineFallback;
     }
 
+    public override bool SupportsHotReload => true;
+
     public override NodeTypeDescriptor Descriptor { get; } = new()
     {
         TypeId = "codex.chats",
@@ -38,6 +79,7 @@ internal sealed class CodexChatsNode : NodeBase
         Category = "Codex",
         Color = "#375650",
         Description = "Shows active and recent Codex Desktop chats and opens a selected notification.",
+        SupportsManualTrigger = true,
         Inputs =
         [
             new() { Id = "open", Label = "Open", Direction = PortDirection.Input, DataType = PortDataType.String },
@@ -68,6 +110,15 @@ internal sealed class CodexChatsNode : NodeBase
                 Inline = true,
                 Description = "Clear emitted chats while Codex Desktop has no live window, and reload automatically when it starts or updates.",
             },
+            new()
+            {
+                Key = "rulesScript",
+                Label = "Classification Rules (C#)",
+                Kind = ParameterKind.Multiline,
+                DefaultValue = DefaultRulesScript,
+                Inline = false,
+                Description = "Unity-style class inheriting CodexChatBehavior to classify states, project/branch context, and badges without rebuild.",
+            },
         ],
     };
 
@@ -79,6 +130,8 @@ internal sealed class CodexChatsNode : NodeBase
         _lastPid = 0;
         _lastHwnd = 0;
         _lastDataDir = null;
+        _scriptState.Clear();
+        _ruleEngine.TryUpdateScript(GetString("rulesScript", DefaultRulesScript), out _, cancellationToken);
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var token = _lifetime.Token;
         _poll = Task.Run(() => PollAsync(token), CancellationToken.None);
@@ -108,6 +161,36 @@ internal sealed class CodexChatsNode : NodeBase
     {
         await StopAsync(CancellationToken.None).ConfigureAwait(false);
     }
+
+    public override async Task OnParametersUpdatedAsync(CancellationToken cancellationToken)
+    {
+        var compiled = _ruleEngine.TryUpdateScript(GetString("rulesScript", DefaultRulesScript), out var compileError, cancellationToken);
+        if (!compiled)
+        {
+            ReportStatus("codex.rules_compile_error");
+            PublishWidgetState(new
+            {
+                online = _lastOnline ?? false,
+                processId = _lastPid,
+                dataDirectory = _lastDataDir,
+                baseClass = nameof(CodexChatBehavior),
+                compileError,
+            });
+            return;
+        }
+
+        try
+        {
+            await RefreshAsync(new FlowMessage { Topic = "hot-reload" }, null, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error) when (IsSourceError(error) || error is SqliteSchemaException)
+        {
+            // Keep last state if Codex DB is temporarily unavailable.
+        }
+    }
+
+    public override Task OnManualTriggerAsync(FlowMessage? message, CancellationToken cancellationToken)
+        => RefreshAsync(message ?? new FlowMessage { Topic = "manual" }, null, cancellationToken);
 
     public override async Task OnInputAsync(string inputPortId, FlowMessage message, CancellationToken cancellationToken)
     {
@@ -175,7 +258,13 @@ internal sealed class CodexChatsNode : NodeBase
             if (!presence.IsOnline && hideWhenOffline && openId is null)
             {
                 ReportStatus("codex.app_offline");
-                PublishWidgetState(new { online = false, dataDirectory = dataDir });
+                PublishWidgetState(new
+                {
+                    online = false,
+                    dataDirectory = dataDir,
+                    baseClass = nameof(CodexChatBehavior),
+                    compileError = _ruleEngine.LastCompileError,
+                });
 
                 var shouldEmitOffline = request is not null || _lastOnline != false || (_last is { Length: > 0 });
                 _last = [];
@@ -202,15 +291,44 @@ internal sealed class CodexChatsNode : NodeBase
                                  !string.Equals(_lastDataDir, dataDir, StringComparison.OrdinalIgnoreCase));
 
                 ChatNotification[] rows;
+                object[] liveSamples;
+                var behavior = new CodexChatBehavior();
                 try
                 {
-                    rows = await Task.Run(() => _inbox.Snapshot(openId, dataDir, cancellationToken), cancellationToken)
+                    (rows, liveSamples) = await Task.Run(() => _inbox.SnapshotWithRules(
+                        openId,
+                        dataDir,
+                        (fact, draft) =>
+                        {
+                            behavior.Initialize(fact, draft, _scriptState);
+                            try
+                            {
+                                _ruleEngine.EvaluateAsync(behavior, cancellationToken).GetAwaiter().GetResult();
+                            }
+                            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                            {
+                                throw;
+                            }
+                            catch
+                            {
+                                // Keep draft defaults if user script throws at runtime.
+                            }
+                            return !draft.Hidden;
+                        },
+                        cancellationToken), cancellationToken)
                         .ConfigureAwait(false);
                 }
                 catch (SqliteSchemaException) when (openId is null)
                 {
                     ReportStatus("codex.schema_unsupported");
-                    PublishWidgetState(new { online = presence.IsOnline, schemaUnsupported = true, dataDirectory = dataDir });
+                    PublishWidgetState(new
+                    {
+                        online = presence.IsOnline,
+                        schemaUnsupported = true,
+                        dataDirectory = dataDir,
+                        baseClass = nameof(CodexChatBehavior),
+                        compileError = _ruleEngine.LastCompileError,
+                    });
                     if (request is not null || _last is { Length: > 0 })
                     {
                         var emptyPayload = JsonSerializer.SerializeToElement(Array.Empty<object>());
@@ -228,8 +346,18 @@ internal sealed class CodexChatsNode : NodeBase
                     goto Deliver;
                 }
 
-                ReportStatus(presence.IsOnline ? "codex.source_connected" : "codex.app_offline");
-                PublishWidgetState(new { online = presence.IsOnline, processId = presence.ProcessId, dataDirectory = dataDir });
+                ReportStatus(_ruleEngine.LastCompileError is not null
+                    ? "codex.rules_compile_error"
+                    : presence.IsOnline ? "codex.source_connected" : "codex.app_offline");
+                PublishWidgetState(new
+                {
+                    online = presence.IsOnline,
+                    processId = presence.ProcessId,
+                    dataDirectory = dataDir,
+                    baseClass = nameof(CodexChatBehavior),
+                    compileError = _ruleEngine.LastCompileError,
+                    liveSamples,
+                });
 
                 var publish = request is not null ||
                               openId is not null ||
@@ -248,8 +376,16 @@ internal sealed class CodexChatsNode : NodeBase
                 {
                     var payload = JsonSerializer.SerializeToElement(rows.Select(row => new
                     {
-                        id = row.Id, title = row.Title, state = row.State, source = "codex", openedAt = row.OpenedAt,
-                        model = row.Model, reasoningEffort = row.ReasoningEffort
+                        id = row.Id,
+                        title = row.Title,
+                        state = row.State,
+                        source = "codex",
+                        openedAt = row.OpenedAt,
+                        model = row.Model,
+                        reasoningEffort = row.ReasoningEffort,
+                        context = row.Context,
+                        detail = row.Detail,
+                        priority = row.Priority,
                     }));
                     var outgoing = (request ?? new FlowMessage()).WithPayload(payload);
                     outgoing.Properties["chatSource"] = "codex";
