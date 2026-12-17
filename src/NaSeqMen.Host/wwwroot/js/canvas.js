@@ -7,6 +7,7 @@ const PORT_COLORS = {
   object: "#a78bfa",
   binary: "#fb923c",
   ui: "#2dd4bf",
+  tags: "#06b6d4",
 };
 
 const NODE_TYPE_ICONS = new Map([
@@ -44,6 +45,7 @@ function isPortCompatible(sourceType, targetType) {
   const s = (sourceType || "any").toLowerCase();
   const tgt = (targetType || "any").toLowerCase();
   if (s === "ui" || tgt === "ui") return s === "ui" && tgt === "ui";
+  if (s === "tags" || tgt === "tags") return true;
   if (s === tgt || s === "any" || tgt === "any" || tgt === "event") return true;
   return false;
 }
@@ -491,42 +493,59 @@ class NodeCanvas {
         this.cb.onSelectionChange(this._getSingleSelectedNode());
       });
       wrap.append(inp, lbl);
-    } else if (node.typeId === "controls.vu-meter" && param.key === "sourceFilter") {
+    } else if ((node.typeId === "controls.vu-meter" || node.typeId === "controls.slider" || node.typeId === "controls.button") && param.key === "tag") {
       const sel = document.createElement("select");
-      const populateSources = () => {
-        const cur = String(node.parameters?.[param.key] ?? val ?? "");
-        const suggestions = typeof NodeWidgets !== "undefined" && NodeWidgets.getVuSourceSuggestions
-          ? NodeWidgets.getVuSourceSuggestions(node)
+      let activeOptions = [];
+      const populateTags = () => {
+        const curTag = String(node.parameters?.tag ?? val ?? "");
+        const curField = String(node.parameters?.field ?? "");
+        activeOptions = typeof NodeWidgets !== "undefined" && NodeWidgets.getAvailableTagOptions
+          ? NodeWidgets.getAvailableTagOptions(node)
           : [];
         sel.replaceChildren();
 
-        const allOpt = document.createElement("option");
-        allOpt.value = "";
-        allOpt.textContent = t("vu.allSources");
-        sel.appendChild(allOpt);
+        const firstOpt = document.createElement("option");
+        firstOpt.value = "";
+        firstOpt.textContent = t("tag.firstInFrame");
+        sel.appendChild(firstOpt);
 
-        for (const s of suggestions) {
+        let selectedIdx = "";
+        activeOptions.forEach((item, idx) => {
           const opt = document.createElement("option");
-          opt.value = s;
-          opt.textContent = s;
+          opt.value = String(idx);
+          opt.textContent = item.display;
           sel.appendChild(opt);
-        }
+          if (selectedIdx === "" && curTag === item.tag && (!curField || curField === (item.field || ""))) {
+            selectedIdx = String(idx);
+          }
+        });
 
-        if (cur && !suggestions.includes(cur)) {
+        if (curTag && selectedIdx === "") {
           const curOpt = document.createElement("option");
-          curOpt.value = cur;
-          curOpt.textContent = cur;
+          curOpt.value = "__keep__";
+          curOpt.textContent = curField ? `${curTag} · ${curField}` : curTag;
           sel.appendChild(curOpt);
+          selectedIdx = "__keep__";
         }
-        sel.value = cur;
+        sel.value = selectedIdx;
       };
 
-      populateSources();
-      sel.addEventListener("pointerdown", (e) => { e.stopPropagation(); populateSources(); });
+      populateTags();
+      sel.addEventListener("pointerdown", (e) => { e.stopPropagation(); populateTags(); });
       sel.addEventListener("mousedown", (e) => e.stopPropagation());
-      sel.addEventListener("focus", populateSources);
+      sel.addEventListener("focus", populateTags);
       sel.addEventListener("change", () => {
-        node.parameters[param.key] = sel.value;
+        if (sel.value === "__keep__") return;
+        if (sel.value === "") {
+          node.parameters.tag = "";
+          if (node.parameters.field !== undefined) node.parameters.field = "";
+        } else {
+          const picked = activeOptions[Number(sel.value)];
+          if (picked) {
+            node.parameters.tag = picked.tag;
+            node.parameters.field = picked.field || "";
+          }
+        }
         this.cb.onDirty();
         this.cb.onSelectionChange(this._getSingleSelectedNode());
       });

@@ -26,4 +26,4 @@
 - **Active (`active`, default: `true`):** Controls whether entries are sent to the Debug sidebar. Unchecking *Active* mutes logging (and stops updating the node's status preview), while **continuing to forward messages** on `out`.
 - **Tag (`label`, default: empty):** Short custom label displayed alongside each log entry in the Debug sidebar. Helpful when several **Debug** nodes are active in the same workspace.
 - **Full Basket (`fullBasket`, default: `true`):** When checked, includes the full `properties` dictionary together with `topic` and `payload`. Uncheck for compact payload-only inspection on high-frequency streams.
-- **High-rate streams:** Avoid wiring high-frequency streams like raw **OBS Studio** `vuLevel` directly into an active **Debug** node unless you temporarily increase `meterThrottleMs` or mute *Active* after checking the format.
+- **High-rate streams:** Avoid wiring high-frequency streams like raw **OBS Studio** `tags` directly into an active **Debug** node unless you temporarily increase `meterThrottleMs` or mute *Active* after checking the format.

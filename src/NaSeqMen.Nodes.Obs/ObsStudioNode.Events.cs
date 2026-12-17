@@ -1,5 +1,6 @@
 using System.Text.Json;
 using NaSeqMen.Core.Messages;
+using NaSeqMen.Core.Tags;
 
 namespace NaSeqMen.Nodes.Obs;
 
@@ -43,7 +44,9 @@ public sealed partial class ObsStudioNode
             var versionTask = client.SendRequestAsync("GetVersion", null, ct);
             var scenesTask = client.SendRequestAsync("GetSceneList", null, ct);
             var inputsTask = client.SendRequestAsync("GetInputList", null, ct);
-            await Task.WhenAll(versionTask, scenesTask, inputsTask).ConfigureAwait(false);
+            var recTask = client.SendRequestAsync("GetRecordStatus", null, ct);
+            var streamTask = client.SendRequestAsync("GetStreamStatus", null, ct);
+            await Task.WhenAll(versionTask, scenesTask, inputsTask, recTask, streamTask).ConfigureAwait(false);
 
             var versionRes = versionTask.Result;
             if (versionRes.Result && versionRes.ResponseData is { ValueKind: JsonValueKind.Object } versionObj &&
@@ -69,18 +72,128 @@ public sealed partial class ObsStudioNode
                 }
             }
 
+            var inputNames = new List<string>();
             var inputsRes = inputsTask.Result;
             if (inputsRes.Result && inputsRes.ResponseData is { ValueKind: JsonValueKind.Object } inputsObj &&
                 inputsObj.TryGetProperty("inputs", out var inputList) && inputList.ValueKind == JsonValueKind.Array)
             {
-                var names = new List<string>();
                 foreach (var item in inputList.EnumerateArray())
                     if (ObsJsonHelpers.TryGetString(item, "inputName", out var name) && !string.IsNullOrEmpty(name))
-                        names.Add(name);
-                _inputs = names.ToArray();
+                        inputNames.Add(name);
+            }
+            _inputs = inputNames.ToArray();
+
+            var volTasks = inputNames.Select(n => client.SendRequestAsync("GetInputVolume", new { inputName = n }, ct)).ToArray();
+            var muteTasks = inputNames.Select(n => client.SendRequestAsync("GetInputMute", new { inputName = n }, ct)).ToArray();
+            await Task.WhenAll(volTasks.Concat(muteTasks)).ConfigureAwait(false);
+
+            var catalog = new List<TagDescriptor>(inputNames.Count + 3);
+            var snapshotEntries = new List<TagEntry>(inputNames.Count + 3);
+            var seq = NextSeq();
+
+            for (var i = 0; i < inputNames.Count; i++)
+            {
+                var inputName = inputNames[i];
+                var tag = MapInputToTag(inputName);
+                var fields = new Dictionary<string, TagFieldValue>(StringComparer.Ordinal);
+                var fieldSpecs = new List<TagFieldDescriptor>(3);
+
+                var volRes = volTasks[i].Result;
+                if (volRes.Result && volRes.ResponseData is { ValueKind: JsonValueKind.Object } vData)
+                {
+                    var mul = ObsJsonHelpers.TryGetDouble(vData, "inputVolumeMul", out var m) ? m : 0.0;
+                    var db = ObsJsonHelpers.TryGetDouble(vData, "inputVolumeDb", out var d)
+                        ? Math.Round(d, 2)
+                        : SignalUnitExtensions.MulToDb(mul);
+                    fields[StandardTagFields.Vol] = TagFieldValue.FromNumber(db, SignalUnit.Db);
+                    fieldSpecs.Add(new TagFieldDescriptor(StandardTagFields.Meter, TagValueKind.AudioMeter, TagAccess.Read, SignalUnit.Dbfs, -60, 0));
+                    fieldSpecs.Add(new TagFieldDescriptor(StandardTagFields.Vol, TagValueKind.Number, TagAccess.ReadWrite, SignalUnit.Db, -60, 0));
+                }
+
+                var muteRes = muteTasks[i].Result;
+                if (muteRes.Result && muteRes.ResponseData is { ValueKind: JsonValueKind.Object } mData &&
+                    ObsJsonHelpers.TryGetBool(mData, "inputMuted", out var muted))
+                {
+                    fields[StandardTagFields.Mute] = TagFieldValue.FromBool(muted);
+                    fieldSpecs.Add(new TagFieldDescriptor(StandardTagFields.Mute, TagValueKind.Bool, TagAccess.ReadWrite));
+                }
+
+                if (fieldSpecs.Count > 0)
+                {
+                    catalog.Add(new TagDescriptor(tag, inputName, fieldSpecs, Group: "Audio"));
+                    snapshotEntries.Add(new TagEntry
+                    {
+                        Tag = tag,
+                        Seq = seq,
+                        Intent = TagIntent.State,
+                        Quality = SignalQuality.Good,
+                        Fields = fields,
+                    });
+                }
             }
 
+            if (!string.IsNullOrEmpty(_currentScene))
+            {
+                var sceneTag = $"{_tagPrefix}/scene";
+                catalog.Add(new TagDescriptor(
+                    sceneTag,
+                    "Scene",
+                    [new TagFieldDescriptor(StandardTagFields.Val, TagValueKind.Text, TagAccess.ReadWrite, Options: _scenes)],
+                    Group: "Control"));
+                snapshotEntries.Add(new TagEntry
+                {
+                    Tag = sceneTag,
+                    Seq = seq,
+                    Intent = TagIntent.State,
+                    Quality = SignalQuality.Good,
+                    Fields = new Dictionary<string, TagFieldValue>(1, StringComparer.Ordinal)
+                    {
+                        [StandardTagFields.Val] = TagFieldValue.FromText(_currentScene),
+                    },
+                });
+            }
+
+            var recActive = recTask.Result.Result &&
+                            recTask.Result.ResponseData is { ValueKind: JsonValueKind.Object } recData &&
+                            ObsJsonHelpers.TryGetBool(recData, "outputActive", out var ra) && ra;
+            var recTag = $"{_tagPrefix}/record";
+            catalog.Add(new TagDescriptor(recTag, "Record", [new TagFieldDescriptor(StandardTagFields.Active, TagValueKind.Bool, TagAccess.ReadWrite)], Group: "Control"));
+            snapshotEntries.Add(new TagEntry
+            {
+                Tag = recTag,
+                Seq = seq,
+                Intent = TagIntent.State,
+                Quality = SignalQuality.Good,
+                Fields = new Dictionary<string, TagFieldValue>(1, StringComparer.Ordinal)
+                {
+                    [StandardTagFields.Active] = TagFieldValue.FromBool(recActive),
+                },
+            });
+
+            var strActive = streamTask.Result.Result &&
+                            streamTask.Result.ResponseData is { ValueKind: JsonValueKind.Object } strData &&
+                            ObsJsonHelpers.TryGetBool(strData, "outputActive", out var sa) && sa;
+            var strTag = $"{_tagPrefix}/stream";
+            catalog.Add(new TagDescriptor(strTag, "Stream", [new TagFieldDescriptor(StandardTagFields.Active, TagValueKind.Bool, TagAccess.ReadWrite)], Group: "Control"));
+            snapshotEntries.Add(new TagEntry
+            {
+                Tag = strTag,
+                Seq = seq,
+                Intent = TagIntent.State,
+                Quality = SignalQuality.Good,
+                Fields = new Dictionary<string, TagFieldValue>(1, StringComparer.Ordinal)
+                {
+                    [StandardTagFields.Active] = TagFieldValue.FromBool(strActive),
+                },
+            });
+
+            _tagCatalog = catalog.ToArray();
             PublishCurrentWidgetState();
+
+            if (snapshotEntries.Count > 0)
+            {
+                await EmitAsync("tags", FlowMessage.FromFrame(new TagFrame(snapshotEntries), Context.NodeId), ct).ConfigureAwait(false);
+            }
         }
         catch { }
     }
@@ -101,46 +214,44 @@ public sealed partial class ObsStudioNode
                 {
                     _currentScene = sceneName;
                     PublishCurrentWidgetState();
-                    _ = EmitAsync("sceneChanged", new FlowMessage
-                    {
-                        Topic = "obs.scene",
-                        Payload = sceneName,
-                        OriginNodeId = Context.NodeId,
-                        Properties = { ["sceneName"] = sceneName },
-                    });
+                    var frame = TagFrame.Single(
+                        $"{_tagPrefix}/scene",
+                        StandardTagFields.Val,
+                        TagFieldValue.FromText(sceneName),
+                        TagIntent.State,
+                        NextSeq());
+                    _ = EmitAsync("tags", FlowMessage.FromFrame(frame, Context.NodeId), CancellationToken.None);
                 }
                 break;
 
             case "InputMuteStateChanged":
                 if (ObsJsonHelpers.TryGetString(data, "inputName", out var muteInput) &&
-                    MatchesAudioSource(muteInput) &&
                     ObsJsonHelpers.TryGetBool(data, "inputMuted", out var inputMuted))
                 {
-                    _ = EmitAsync("muteChanged", new FlowMessage
-                    {
-                        Topic = muteInput,
-                        Payload = inputMuted,
-                        OriginNodeId = Context.NodeId,
-                        Properties = { ["inputName"] = muteInput, ["inputMuted"] = inputMuted },
-                    });
+                    var frame = TagFrame.Single(
+                        MapInputToTag(muteInput),
+                        StandardTagFields.Mute,
+                        TagFieldValue.FromBool(inputMuted),
+                        TagIntent.State,
+                        NextSeq());
+                    _ = EmitAsync("tags", FlowMessage.FromFrame(frame, Context.NodeId), CancellationToken.None);
                 }
                 break;
 
             case "InputVolumeChanged":
-                if (ObsJsonHelpers.TryGetString(data, "inputName", out var volInput) && MatchesAudioSource(volInput))
+                if (ObsJsonHelpers.TryGetString(data, "inputName", out var volInput))
                 {
                     var mul = ObsJsonHelpers.TryGetDouble(data, "inputVolumeMul", out var m) ? m : 0.0;
-                    var db = ObsJsonHelpers.TryGetDouble(data, "inputVolumeDb", out var d) ? Math.Round(d, 1) : MulToDb(mul);
-                    var percent = DbToVuPercent(db);
-                    var payload = _volumeScale switch { "mul" => Math.Round(mul, 4), "db" => db, _ => percent };
-
-                    _ = EmitAsync("volumeChanged", new FlowMessage
-                    {
-                        Topic = volInput,
-                        Payload = payload,
-                        OriginNodeId = Context.NodeId,
-                        Properties = { ["inputName"] = volInput, ["mul"] = Math.Round(mul, 6), ["db"] = db, ["percent"] = percent },
-                    });
+                    var db = ObsJsonHelpers.TryGetDouble(data, "inputVolumeDb", out var d)
+                        ? Math.Round(d, 2)
+                        : SignalUnitExtensions.MulToDb(mul);
+                    var frame = TagFrame.Single(
+                        MapInputToTag(volInput),
+                        StandardTagFields.Vol,
+                        TagFieldValue.FromNumber(db, SignalUnit.Db),
+                        TagIntent.State,
+                        NextSeq());
+                    _ = EmitAsync("tags", FlowMessage.FromFrame(frame, Context.NodeId), CancellationToken.None);
                 }
                 break;
 
@@ -167,60 +278,81 @@ public sealed partial class ObsStudioNode
             return;
 
         var now = Environment.TickCount64;
+        var entries = new List<TagEntry>();
+        var seq = NextSeq();
+
         foreach (var item in inputs.EnumerateArray())
         {
             if (!ObsJsonHelpers.TryGetString(item, "inputName", out var inputName) || string.IsNullOrEmpty(inputName))
-                continue;
-            if (!MatchesAudioSource(inputName))
                 continue;
             if (_meterThrottleMs > 0 && _lastMeterTickMs.TryGetValue(inputName, out var lastTick) && now - lastTick < _meterThrottleMs)
                 continue;
 
             _lastMeterTickMs[inputName] = now;
-            var (leftMul, rightMul, maxMul) = ExtractMeterLevels(item);
-            var db = MulToDb(maxMul);
-            var vuPercent = DbToVuPercent(db);
+            var channels = ExtractChannels(item);
+            var layout = AudioMeterReading.InferLayout(channels.Length);
+            var reading = new AudioMeterReading(channels, layout);
+            var quality = channels.Length == 0
+                ? SignalQuality.Unavailable
+                : (reading.MaxPeakDb <= AudioMeterReading.SilenceDb + 0.1f ? SignalQuality.Silent : SignalQuality.Good);
 
-            _ = EmitAsync("vuLevel", new FlowMessage
+            entries.Add(new TagEntry
             {
-                Topic = inputName,
-                Payload = vuPercent,
-                OriginNodeId = Context.NodeId,
-                Properties =
+                Tag = MapInputToTag(inputName),
+                Seq = seq,
+                Intent = TagIntent.State,
+                Quality = quality,
+                Fields = new Dictionary<string, TagFieldValue>(1, StringComparer.Ordinal)
                 {
-                    ["inputName"] = inputName,
-                    ["mul"] = Math.Round(maxMul, 6),
-                    ["db"] = db,
-                    ["leftPercent"] = DbToVuPercent(MulToDb(leftMul)),
-                    ["rightPercent"] = DbToVuPercent(MulToDb(rightMul)),
+                    [StandardTagFields.Meter] = TagFieldValue.FromMeter(reading),
                 },
             });
         }
+
+        if (entries.Count > 0)
+        {
+            var msg = FlowMessage.FromFrame(new TagFrame(entries), Context.NodeId);
+            _ = EmitAsync("tags", msg, CancellationToken.None);
+        }
     }
 
-    private static (double Left, double Right, double Max) ExtractMeterLevels(JsonElement item)
+    private static AudioChannelMeter[] ExtractChannels(JsonElement item)
     {
-        double left = 0, right = 0, max = 0;
-        var chIndex = 0;
-        if (item.TryGetProperty("inputLevelsMul", out var levels) && levels.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var channel in levels.EnumerateArray())
-            {
-                var peak = ObsJsonHelpers.ExtractChannelPeak(channel);
-                if (chIndex == 0) left = peak;
-                else if (chIndex == 1) right = peak;
-                if (peak > max) max = peak;
-                chIndex++;
-            }
-            if (chIndex == 1) right = left;
-        }
-        return (left, right, max);
+        if (!item.TryGetProperty("inputLevelsMul", out var levels) || levels.ValueKind != JsonValueKind.Array)
+            return Array.Empty<AudioChannelMeter>();
+
+        var count = levels.GetArrayLength();
+        if (count == 0)
+            return Array.Empty<AudioChannelMeter>();
+
+        var result = new AudioChannelMeter[count];
+        var idx = 0;
+        foreach (var channel in levels.EnumerateArray())
+            result[idx++] = ObsJsonHelpers.ExtractChannelMeter(channel);
+
+        return result;
     }
 
     private void EmitOutputStateEvent(string type, JsonElement data)
     {
         var active = ObsJsonHelpers.TryGetBool(data, "outputActive", out var a) && a;
         var state = ObsJsonHelpers.TryGetString(data, "outputState", out var s) ? s : string.Empty;
+
+        var fields = new Dictionary<string, TagFieldValue>(2, StringComparer.Ordinal)
+        {
+            [StandardTagFields.Active] = TagFieldValue.FromBool(active),
+            [StandardTagFields.State] = TagFieldValue.FromText(state),
+        };
+        var entry = new TagEntry
+        {
+            Tag = $"{_tagPrefix}/{type}",
+            Seq = NextSeq(),
+            Intent = TagIntent.State,
+            Quality = SignalQuality.Good,
+            Fields = fields,
+        };
+        _ = EmitAsync("tags", FlowMessage.FromFrame(new TagFrame([entry]), Context.NodeId), CancellationToken.None);
+
         _ = EmitStatusAsync($"obs.{type}", new Dictionary<string, object?>
         {
             ["type"] = type,
@@ -253,8 +385,7 @@ public sealed partial class ObsStudioNode
             scenes = _scenes,
             error = _lastError,
             obsVersion = _obsVersion,
+            tagPrefix = _tagPrefix,
+            tagCatalog = _tagCatalog,
         });
-
-    private bool MatchesAudioSource(string inputName)
-        => string.IsNullOrEmpty(_audioSource) || string.Equals(_audioSource, inputName, StringComparison.OrdinalIgnoreCase);
 }

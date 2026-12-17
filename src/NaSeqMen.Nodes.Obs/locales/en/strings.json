@@ -5,47 +5,19 @@
   "nodes": {
     "obs.studio": {
       "displayName": "OBS Studio",
-      "description": "Connects to OBS Studio via WebSocket v5 for live audio VU meters, scene/mute/volume events, and remote control.",
+      "description": "Connects to OBS Studio via WebSocket v5 for live batch VU meters, bidirectional Tag Bus telemetry/commands, and remote control.",
       "ports": {
-        "scene": {
-          "label": "Set Scene",
-          "description": "Switches the active OBS program scene to the payload string (or Default Scene if empty)."
-        },
-        "volume": {
-          "label": "Set Volume",
-          "description": "Sets input volume for Audio Input (or properties.inputName) using the selected Volume Scale."
-        },
-        "mute": {
-          "label": "Mute / Toggle",
-          "description": "Sets explicit mute state on true/false, or toggles mute on any other payload."
-        },
-        "record": {
-          "label": "Record",
-          "description": "Starts (true/\"start\"), stops (false/\"stop\"), or toggles recording."
-        },
-        "stream": {
-          "label": "Stream",
-          "description": "Starts (true/\"start\"), stops (false/\"stop\"), or toggles streaming."
+        "in": {
+          "label": "Commands (Tags)",
+          "description": "Accepts TagFrame commands (vol, mute, scene, record, stream) addressed to this instance's tags."
         },
         "command": {
           "label": "Raw Request",
           "description": "Sends an arbitrary OBS WebSocket v5 request (string or { requestType, requestData })."
         },
-        "vuLevel": {
-          "label": "VU Level (0..100)",
-          "description": "Emits live audio level percentage (0..100) with stereo leftPercent/rightPercent and db properties."
-        },
-        "sceneChanged": {
-          "label": "Scene Changed",
-          "description": "Emits the new program scene name whenever the active scene changes in OBS."
-        },
-        "muteChanged": {
-          "label": "Mute Changed",
-          "description": "Emits boolean mute state whenever a matching audio input is muted or unmuted."
-        },
-        "volumeChanged": {
-          "label": "Volume Changed",
-          "description": "Emits the updated volume value (in the chosen Volume Scale) when a matching input changes."
+        "tags": {
+          "label": "Tag Bus",
+          "description": "Emits unified batch TagFrames with multi-channel VU meters, volume, mute, scene, and record/stream states."
         },
         "status": {
           "label": "Status / Response",
@@ -56,6 +28,11 @@
         "enabled": {
           "label": "Connect",
           "description": "Enable or disable the OBS WebSocket connection."
+        },
+        "tagPrefix": {
+          "label": "Tag Prefix",
+          "description": "MQTT-compatible instance prefix for published and accepted tags (e.g. obs1 -> obs1/Mic_Aux).",
+          "placeholder": "e.g. obs1"
         },
         "host": {
           "label": "Host",
@@ -70,32 +47,13 @@
           "description": "OBS WebSocket server password (leave empty if authentication is disabled).",
           "placeholder": "OBS WebSocket password"
         },
-        "audioSource": {
-          "label": "Audio Input",
-          "description": "Default OBS audio input name for volume/mute commands and event filtering (empty = all inputs).",
-          "placeholder": "e.g. Mic/Aux (empty = all)"
-        },
-        "sceneName": {
-          "label": "Default Scene",
-          "description": "Fallback scene name used when an empty payload arrives on the Set Scene input.",
-          "placeholder": "Optional scene name"
-        },
         "subscribeMeters": {
           "label": "Audio VU Meters",
-          "description": "Subscribe to high-volume OBS InputVolumeMeters events for live VU output."
+          "description": "Subscribe to OBS InputVolumeMeters events and emit batched multi-channel frames."
         },
         "meterThrottleMs": {
           "label": "VU Interval (ms)",
-          "description": "Minimum interval in milliseconds between VU emissions per audio source (0 = unthrottled)."
-        },
-        "volumeScale": {
-          "label": "Volume Scale",
-          "description": "Numeric unit used by the Set Volume input and Volume Changed output.",
-          "options": {
-            "percent": "0..100%",
-            "mul": "0..1 Multiplier",
-            "db": "-60..0 dB"
-          }
+          "description": "Minimum interval in milliseconds between VU updates per audio source (0 = unthrottled)."
         }
       }
     }

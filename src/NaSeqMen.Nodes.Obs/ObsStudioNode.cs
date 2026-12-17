@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using NaSeqMen.Core.Messages;
 using NaSeqMen.Core.Nodes;
+using NaSeqMen.Core.Tags;
 
 namespace NaSeqMen.Nodes.Obs;
 
@@ -14,60 +15,39 @@ public sealed partial class ObsStudioNode : NodeBase
         Category = "OBS",
         Color = "#1d4ed8",
         WidgetKind = "obs-status",
-        Description = "Connects to OBS Studio via WebSocket v5 for live audio VU meters, scene/mute/volume events, and remote control.",
+        Description = "Connects to OBS Studio via WebSocket v5 for live batch VU meters, bidirectional tag telemetry/commands, and remote control.",
         Inputs =
         [
-            new PortDefinition { Id = "scene", Label = "Set Scene", Direction = PortDirection.Input, DataType = PortDataType.String },
-            new PortDefinition { Id = "volume", Label = "Set Volume", Direction = PortDirection.Input, DataType = PortDataType.Number },
-            new PortDefinition { Id = "mute", Label = "Mute / Toggle", Direction = PortDirection.Input, DataType = PortDataType.Any },
-            new PortDefinition { Id = "record", Label = "Record", Direction = PortDirection.Input, DataType = PortDataType.Any },
-            new PortDefinition { Id = "stream", Label = "Stream", Direction = PortDirection.Input, DataType = PortDataType.Any },
+            new PortDefinition { Id = "in", Label = "Commands (Tags)", Direction = PortDirection.Input, DataType = PortDataType.Tags },
             new PortDefinition { Id = "command", Label = "Raw Request", Direction = PortDirection.Input, DataType = PortDataType.Object },
         ],
         Outputs =
         [
-            new PortDefinition { Id = "vuLevel", Label = "VU Level (0..100)", Direction = PortDirection.Output, DataType = PortDataType.Number },
-            new PortDefinition { Id = "sceneChanged", Label = "Scene Changed", Direction = PortDirection.Output, DataType = PortDataType.String },
-            new PortDefinition { Id = "muteChanged", Label = "Mute Changed", Direction = PortDirection.Output, DataType = PortDataType.Boolean },
-            new PortDefinition { Id = "volumeChanged", Label = "Volume Changed", Direction = PortDirection.Output, DataType = PortDataType.Number },
+            new PortDefinition { Id = "tags", Label = "Tag Bus", Direction = PortDirection.Output, DataType = PortDataType.Tags },
             new PortDefinition { Id = "status", Label = "Status / Response", Direction = PortDirection.Output, DataType = PortDataType.Object },
         ],
         Parameters =
         [
             new ParameterDefinition { Key = "enabled", Label = "Connect", Kind = ParameterKind.Boolean, DefaultValue = true },
+            new ParameterDefinition { Key = "tagPrefix", Label = "Tag Prefix", Kind = ParameterKind.String, DefaultValue = "obs1", Placeholder = "e.g. obs1" },
             new ParameterDefinition { Key = "host", Label = "Host", Kind = ParameterKind.String, DefaultValue = "127.0.0.1" },
             new ParameterDefinition { Key = "port", Label = "Port", Kind = ParameterKind.Number, DefaultValue = 4455 },
             new ParameterDefinition { Key = "password", Label = "Password", Kind = ParameterKind.String, DefaultValue = "", Secret = true, Placeholder = "OBS WebSocket password" },
-            new ParameterDefinition { Key = "audioSource", Label = "Audio Input", Kind = ParameterKind.String, DefaultValue = "", Placeholder = "e.g. Mic/Aux (empty = all)" },
-            new ParameterDefinition { Key = "sceneName", Label = "Default Scene", Kind = ParameterKind.String, DefaultValue = "", Placeholder = "Optional scene name" },
             new ParameterDefinition { Key = "subscribeMeters", Label = "Audio VU Meters", Kind = ParameterKind.Boolean, DefaultValue = true },
             new ParameterDefinition { Key = "meterThrottleMs", Label = "VU Interval (ms)", Kind = ParameterKind.Number, DefaultValue = 50 },
-            new ParameterDefinition
-            {
-                Key = "volumeScale",
-                Label = "Volume Scale",
-                Kind = ParameterKind.Select,
-                DefaultValue = "percent",
-                Options =
-                [
-                    new ParameterOption("percent", "0..100%"),
-                    new ParameterOption("mul", "0..1 Multiplier"),
-                    new ParameterOption("db", "-60..0 dB"),
-                ],
-            },
         ],
     };
 
     private readonly ConcurrentDictionary<string, long> _lastMeterTickMs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, string> _tagToInputName = new(StringComparer.OrdinalIgnoreCase);
 
     private ObsWebSocketClient? _client;
     private CancellationTokenSource? _runCts;
     private Task? _connectionTask;
+    private uint _seqCounter;
 
     private bool _enabled;
-    private string _audioSource = string.Empty;
-    private string _defaultSceneName = string.Empty;
-    private string _volumeScale = "percent";
+    private string _tagPrefix = "obs1";
     private long _meterThrottleMs = 50;
 
     private volatile bool _connected;
@@ -76,23 +56,21 @@ public sealed partial class ObsStudioNode : NodeBase
     private string? _lastError;
     private string[] _scenes = Array.Empty<string>();
     private string[] _inputs = Array.Empty<string>();
+    private TagDescriptor[] _tagCatalog = Array.Empty<TagDescriptor>();
 
     public override NodeTypeDescriptor Descriptor => TypeDescriptor;
-
-    public static double MulToDb(double mul)
-        => mul <= 0.000001 ? -100.0 : Math.Round(20.0 * Math.Log10(mul), 1);
-
-    public static double DbToVuPercent(double db)
-        => Math.Round(Math.Clamp((db + 60.0) / 60.0 * 100.0, 0.0, 100.0), 1);
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
         _enabled = GetBool("enabled", true);
-        _audioSource = GetString("audioSource", "").Trim();
-        _defaultSceneName = GetString("sceneName", "").Trim();
-        _volumeScale = GetString("volumeScale", "percent").Trim().ToLowerInvariant();
+        _tagPrefix = GetString("tagPrefix", "obs1").Trim().Trim('/');
+        if (string.IsNullOrEmpty(_tagPrefix))
+            _tagPrefix = "obs1";
         _meterThrottleMs = (long)Math.Clamp(GetNumber("meterThrottleMs", 50), 0, 10000);
         _lastMeterTickMs.Clear();
+        _tagToInputName.Clear();
+        _tagCatalog = Array.Empty<TagDescriptor>();
+        Interlocked.Exchange(ref _seqCounter, 0);
 
         if (!_enabled)
         {
@@ -144,28 +122,28 @@ public sealed partial class ObsStudioNode : NodeBase
             return;
         }
 
+        if (string.Equals(message.OriginNodeId, Context.NodeId, StringComparison.Ordinal))
+            return;
+
         try
         {
-            switch (inputPortId)
+            if (string.Equals(inputPortId, "command", StringComparison.Ordinal))
             {
-                case "scene":
-                    await HandleSceneInputAsync(client, message, cancellationToken).ConfigureAwait(false);
-                    break;
-                case "volume":
-                    await HandleVolumeInputAsync(client, message, cancellationToken).ConfigureAwait(false);
-                    break;
-                case "mute":
-                    await HandleMuteInputAsync(client, message, cancellationToken).ConfigureAwait(false);
-                    break;
-                case "record":
-                    await HandleActionToggleAsync(client, message, "StartRecord", "StopRecord", "ToggleRecord", cancellationToken).ConfigureAwait(false);
-                    break;
-                case "stream":
-                    await HandleActionToggleAsync(client, message, "StartStream", "StopStream", "ToggleStream", cancellationToken).ConfigureAwait(false);
-                    break;
-                case "command":
-                    await HandleRawCommandAsync(client, message, cancellationToken).ConfigureAwait(false);
-                    break;
+                await HandleRawCommandAsync(client, message, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            if (string.Equals(inputPortId, "in", StringComparison.Ordinal))
+            {
+                var frame = message.ResolveTagFrame();
+                var requireCommandIntent = message.Frame is not null;
+                foreach (var entry in frame.Entries)
+                {
+                    if (requireCommandIntent && entry.Intent != TagIntent.Command)
+                        continue;
+
+                    await HandleTagCommandEntryAsync(client, entry, cancellationToken).ConfigureAwait(false);
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -199,69 +177,111 @@ public sealed partial class ObsStudioNode : NodeBase
         }
     }
 
-    private async Task HandleSceneInputAsync(ObsWebSocketClient client, FlowMessage message, CancellationToken ct)
+    private async Task HandleTagCommandEntryAsync(ObsWebSocketClient client, TagEntry entry, CancellationToken ct)
     {
-        var scene = message.PayloadAsString().Trim();
-        if (string.IsNullOrEmpty(scene))
-            scene = _defaultSceneName;
-        if (string.IsNullOrEmpty(scene))
-            return;
+        var sceneTag = $"{_tagPrefix}/scene";
+        var recordTag = $"{_tagPrefix}/record";
+        var streamTag = $"{_tagPrefix}/stream";
 
-        var res = await client.SendRequestAsync("SetCurrentProgramScene", new { sceneName = scene }, ct).ConfigureAwait(false);
-        if (!res.Result)
-            await EmitResponseStatusAsync(res, ct).ConfigureAwait(false);
-    }
-
-    private async Task HandleVolumeInputAsync(ObsWebSocketClient client, FlowMessage message, CancellationToken ct)
-    {
-        var inputName = ResolveInputName(message);
-        if (string.IsNullOrEmpty(inputName) || !ObsJsonHelpers.TryParseDouble(message.Payload, out var value))
-            return;
-
-        object requestData = _volumeScale switch
+        if (string.Equals(entry.Tag, sceneTag, StringComparison.OrdinalIgnoreCase) ||
+            entry.Tag.EndsWith("/scene", StringComparison.OrdinalIgnoreCase))
         {
-            "mul" => new { inputName, inputVolumeMul = Math.Clamp(value, 0.0, 20.0) },
-            "db" => value <= -100.0
-                ? new { inputName, inputVolumeMul = 0.0 }
-                : new { inputName, inputVolumeDb = Math.Clamp(value, -100.0, 26.0) },
-            _ => BuildPercentVolumeRequest(inputName, value),
-        };
+            if (entry.TryGetField(StandardTagFields.Val, out var sceneField) ||
+                entry.TryGetField(StandardTagFields.State, out sceneField))
+            {
+                var scene = sceneField.TextValue?.Trim() ?? string.Empty;
+                if (!string.IsNullOrEmpty(scene))
+                {
+                    var res = await client.SendRequestAsync("SetCurrentProgramScene", new { sceneName = scene }, ct).ConfigureAwait(false);
+                    if (!res.Result) await EmitResponseStatusAsync(res, ct).ConfigureAwait(false);
+                }
+            }
+            return;
+        }
 
-        var res = await client.SendRequestAsync("SetInputVolume", requestData, ct).ConfigureAwait(false);
-        if (!res.Result)
-            await EmitResponseStatusAsync(res, ct).ConfigureAwait(false);
-    }
+        if (string.Equals(entry.Tag, recordTag, StringComparison.OrdinalIgnoreCase) ||
+            entry.Tag.EndsWith("/record", StringComparison.OrdinalIgnoreCase))
+        {
+            if (entry.TryGetField(StandardTagFields.Active, out var recField) ||
+                entry.TryGetField(StandardTagFields.Val, out recField))
+            {
+                await HandleTransportCommandAsync(client, recField, "StartRecord", "StopRecord", "ToggleRecord", ct).ConfigureAwait(false);
+            }
+            return;
+        }
 
-    private static object BuildPercentVolumeRequest(string inputName, double percent)
-    {
-        var clamped = Math.Clamp(percent, 0.0, 100.0);
-        if (clamped <= 0.001)
-            return new { inputName, inputVolumeMul = 0.0 };
+        if (string.Equals(entry.Tag, streamTag, StringComparison.OrdinalIgnoreCase) ||
+            entry.Tag.EndsWith("/stream", StringComparison.OrdinalIgnoreCase))
+        {
+            if (entry.TryGetField(StandardTagFields.Active, out var strField) ||
+                entry.TryGetField(StandardTagFields.Val, out strField))
+            {
+                await HandleTransportCommandAsync(client, strField, "StartStream", "StopStream", "ToggleStream", ct).ConfigureAwait(false);
+            }
+            return;
+        }
 
-        return new { inputName, inputVolumeDb = Math.Round(-60.0 + (clamped / 100.0) * 60.0, 2) };
-    }
-
-    private async Task HandleMuteInputAsync(ObsWebSocketClient client, FlowMessage message, CancellationToken ct)
-    {
-        var inputName = ResolveInputName(message);
+        var inputName = ResolveInputName(entry.Tag);
         if (string.IsNullOrEmpty(inputName))
             return;
 
-        var res = ObsJsonHelpers.TryParseExplicitBool(message.Payload, out var muted)
-            ? await client.SendRequestAsync("SetInputMute", new { inputName, inputMuted = muted }, ct).ConfigureAwait(false)
-            : await client.SendRequestAsync("ToggleInputMute", new { inputName }, ct).ConfigureAwait(false);
+        if (entry.TryGetField(StandardTagFields.Vol, out var volField) ||
+            (!entry.Fields.ContainsKey(StandardTagFields.Mute) &&
+             entry.TryGetField(StandardTagFields.Val, out volField) &&
+             volField.Kind == TagValueKind.Number))
+        {
+            if (volField.TryGetDouble(out var val))
+            {
+                var requestData = BuildVolumeRequest(inputName, val, volField.Unit);
+                var res = await client.SendRequestAsync("SetInputVolume", requestData, ct).ConfigureAwait(false);
+                if (!res.Result) await EmitResponseStatusAsync(res, ct).ConfigureAwait(false);
+            }
+        }
 
+        if (entry.TryGetField(StandardTagFields.Mute, out var muteField) ||
+            (entry.TryGetField(StandardTagFields.Val, out muteField) &&
+             muteField.Kind is TagValueKind.Bool or TagValueKind.Trigger or TagValueKind.Text))
+        {
+            var hasExplicit = muteField.Kind == TagValueKind.Bool ||
+                              (muteField.Kind == TagValueKind.Text && muteField.TryGetBool(out _));
+            var res = hasExplicit
+                ? await client.SendRequestAsync("SetInputMute", new { inputName, inputMuted = muteField.TryGetBool(out var b) && b }, ct).ConfigureAwait(false)
+                : await client.SendRequestAsync("ToggleInputMute", new { inputName }, ct).ConfigureAwait(false);
+            if (!res.Result) await EmitResponseStatusAsync(res, ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task HandleTransportCommandAsync(
+        ObsWebSocketClient client, TagFieldValue val, string startReq, string stopReq, string toggleReq, CancellationToken ct)
+    {
+        var reqType = val.Kind == TagValueKind.Bool
+            ? (val.BoolValue ? startReq : stopReq)
+            : ObsJsonHelpers.ResolveStartStopToggle(val.ToPlainObject(), startReq, stopReq, toggleReq);
+        var res = await client.SendRequestAsync(reqType, null, ct).ConfigureAwait(false);
         if (!res.Result)
             await EmitResponseStatusAsync(res, ct).ConfigureAwait(false);
     }
 
-    private async Task HandleActionToggleAsync(
-        ObsWebSocketClient client, FlowMessage message, string startReq, string stopReq, string toggleReq, CancellationToken ct)
+    private static object BuildVolumeRequest(string inputName, double value, SignalUnit unit)
     {
-        var reqType = ObsJsonHelpers.ResolveStartStopToggle(message.Payload, startReq, stopReq, toggleReq);
-        var res = await client.SendRequestAsync(reqType, null, ct).ConfigureAwait(false);
-        if (!res.Result)
-            await EmitResponseStatusAsync(res, ct).ConfigureAwait(false);
+        switch (unit)
+        {
+            case SignalUnit.Db:
+            case SignalUnit.Dbfs:
+                return value <= -99.5
+                    ? new { inputName, inputVolumeMul = 0.0 }
+                    : new { inputName, inputVolumeDb = Math.Clamp(value, -100.0, 26.0) };
+
+            case SignalUnit.Linear:
+            case SignalUnit.Normalized:
+                return new { inputName, inputVolumeMul = Math.Clamp(value, 0.0, 20.0) };
+
+            default:
+                var clamped = Math.Clamp(value, 0.0, 100.0);
+                return clamped <= 0.001
+                    ? new { inputName, inputVolumeMul = 0.0 }
+                    : new { inputName, inputVolumeDb = Math.Round(-60.0 + (clamped / 100.0) * 60.0, 2) };
+        }
     }
 
     private async Task HandleRawCommandAsync(ObsWebSocketClient client, FlowMessage message, CancellationToken ct)
@@ -290,14 +310,33 @@ public sealed partial class ObsStudioNode : NodeBase
         cts?.Dispose();
     }
 
-    private string ResolveInputName(FlowMessage message)
+    private string MapInputToTag(string inputName)
     {
-        if (message.Properties.TryGetValue("inputName", out var prop) && prop is not null)
-        {
-            var str = prop is JsonElement je && je.ValueKind == JsonValueKind.String ? je.GetString() : prop.ToString();
-            if (!string.IsNullOrWhiteSpace(str))
-                return str.Trim();
-        }
-        return _audioSource;
+        var tag = MqttTagPath.BuildTag(_tagPrefix, inputName);
+        _tagToInputName[tag] = inputName;
+        return tag;
     }
+
+    private string? ResolveInputName(string tag)
+    {
+        if (string.IsNullOrWhiteSpace(tag))
+            return null;
+
+        if (_tagToInputName.TryGetValue(tag, out var mapped))
+            return mapped;
+
+        var slash = tag.LastIndexOf('/');
+        var leaf = slash >= 0 ? tag[(slash + 1)..] : tag;
+        foreach (var input in _inputs)
+        {
+            if (string.Equals(input, leaf, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(MqttTagPath.SanitizeSegment(input), leaf, StringComparison.OrdinalIgnoreCase))
+            {
+                return input;
+            }
+        }
+        return null;
+    }
+
+    private uint NextSeq() => unchecked((uint)Interlocked.Increment(ref _seqCounter));
 }

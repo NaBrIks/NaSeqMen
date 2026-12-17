@@ -39,28 +39,44 @@
         },
         "offPayload": {
           "label": "Off Payload",
-          "description": "Value emitted on release (momentary) or when toggled OFF (toggle). Supports string, number, and true/false."
+          "description": "Value emitted on release (momentary) or when toggled OFF (toggle). Supports toggle, true/false, number, and string."
         },
-        "topic": {
-          "label": "Topic",
-          "description": "Message topic assigned to emitted button events."
+        "tag": {
+          "label": "Tag",
+          "description": "Target/filter tag on the Tag Bus (e.g. obs1/Mic_Aux or MQTT wildcard). Empty uses the first entry in frame.",
+          "placeholder": "Tag or wildcard (e.g. obs1/Mic_Aux)"
+        },
+        "field": {
+          "label": "Field",
+          "description": "Specific field name inside the tag entry (optional; defaults to mute/active/val on input, val on output).",
+          "placeholder": "Auto (val / mute)"
         }
       }
     },
     "controls.slider": {
       "displayName": "Virtual Slider",
-      "description": "Emulates an analog slider or fader directly on the canvas, with optional external feedback sync.",
+      "description": "Analog fader/slider bound to a Tag + Field on the Tag Bus, with automatic bidirectional feedback sync.",
       "ports": {
         "set": {
           "label": "Set Value",
-          "description": "External feedback input to update slider position without causing a loop."
+          "description": "Feedback input (filtered by Tag) to update slider position without causing a loop."
         },
         "value": {
           "label": "Value",
-          "description": "Emits the current numeric value whenever adjusted."
+          "description": "Emits a Command TagFrame whenever adjusted by the user."
         }
       },
       "parameters": {
+        "tag": {
+          "label": "Tag",
+          "description": "Target/filter tag on the Tag Bus (e.g. obs1/Mic_Aux).",
+          "placeholder": "Tag or wildcard (e.g. obs1/Mic_Aux)"
+        },
+        "field": {
+          "label": "Field",
+          "description": "Target/feedback field inside the tag entry (optional; defaults to vol/val).",
+          "placeholder": "Auto (vol / val)"
+        },
         "min": {
           "label": "Min",
           "description": "Minimum value at the lower end of the slider range."
@@ -79,36 +95,37 @@
         },
         "unit": {
           "label": "Unit",
-          "description": "Display unit suffix shown on the widget and status badge (e.g. %, dB)."
-        },
-        "topic": {
-          "label": "Topic",
-          "description": "Message topic assigned to emitted slider values."
+          "description": "Scale & unit suffix (%, dB, etc.). Converts automatically to/from dB when synced with dB sources."
         }
       }
     },
     "controls.vu-meter": {
       "displayName": "VU Meter",
-      "description": "Live visual audio or level meter with peak hold and optional source filtering.",
+      "description": "Live multi-channel audio or level meter on the Tag Bus with RMS/Peak/InPeak, peak hold, setpoint marker, and MQTT-style tag filter.",
       "ports": {
         "in": {
-          "label": "Level",
-          "description": "Incoming numeric level measurement."
+          "label": "Signal",
+          "description": "Incoming TagFrame (audio meter or numeric level)."
         },
         "setpoint": {
           "label": "Setpoint",
-          "description": "Target setpoint/threshold value shown as a marker on the meter without altering the live level."
+          "description": "Target setpoint/threshold value shown across all meter bars without altering live levels."
         },
         "out": {
           "label": "Pass-through",
-          "description": "Forwards matching messages downstream."
+          "description": "Forwards the matched 1-entry TagFrame downstream."
         }
       },
       "parameters": {
-        "sourceFilter": {
-          "label": "Source Filter",
-          "description": "Optional case-insensitive substring matched against inputName or topic; non-matching messages are ignored.",
-          "placeholder": "Source name or topic (optional)"
+        "tag": {
+          "label": "Tag Filter",
+          "description": "MQTT-compatible tag or wildcard (e.g. obs1/Mic_Aux, obs1/+). Leave empty to follow only the first entry in each frame.",
+          "placeholder": "Tag or wildcard (empty = first)"
+        },
+        "field": {
+          "label": "Field",
+          "description": "Optional field name inside the matched tag entry (defaults to meter or val).",
+          "placeholder": "Auto (meter / val)"
         },
         "min": {
           "label": "Min",

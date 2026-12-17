@@ -16,6 +16,7 @@ public enum PortDataType
     Object,
     Binary,
     Ui,
+    Tags,
 }
 
 public static class PortDataTypeExtensions
@@ -24,6 +25,8 @@ public static class PortDataTypeExtensions
     {
         if (source == PortDataType.Ui || target == PortDataType.Ui)
             return source == PortDataType.Ui && target == PortDataType.Ui;
+        if (source == PortDataType.Tags || target == PortDataType.Tags)
+            return true;
         if (source == target)
             return true;
         if (source == PortDataType.Any || target == PortDataType.Any)

@@ -8,7 +8,7 @@ internal static class ScriptingAndControlsTests
         ("2. CSharpScriptNode per-node state persistence & isolation across calls", Test2_ScriptStatePersistence),
         ("3. CSharpScriptNode compile error & runtime error isolation", Test3_ScriptErrorIsolation),
         ("4. VirtualButtonNode momentary vs toggle modes & set feedback", Test4_VirtualButtonModes),
-        ("5. VuMeterNode sourceFilter filters non-matching sources", Test5_VuMeterSourceFilter),
+        ("5. VuMeterNode tag filter matches hierarchical MQTT paths and wildcards", Test5_VuMeterSourceFilter),
     ];
 
     private static async Task Test1_ScriptMutatesBasket()
@@ -208,11 +208,11 @@ internal static class ScriptingAndControlsTests
         var ws = TestHarness.Workspace(
             [
                 TestHarness.Node("emitOther", "controls.button",
-                    ("mode", "momentary"), ("payload", "85"), ("topic", "Desktop Audio")),
+                    ("tag", "obs1/Desktop_Audio"), ("mode", "momentary"), ("payload", "85")),
                 TestHarness.Node("emitMic", "controls.button",
-                    ("mode", "momentary"), ("payload", "64"), ("topic", "Mic/Aux")),
+                    ("tag", "obs1/Mic_Aux"), ("mode", "momentary"), ("payload", "64")),
                 TestHarness.Node("vu", "controls.vu-meter",
-                    ("sourceFilter", "Mic"), ("min", 0), ("max", 100), ("unit", "%")),
+                    ("tag", "obs1/Mic*".Replace("*", "+") is var _ ? "+/Mic_Aux" : "+/Mic_Aux"), ("min", 0), ("max", 100), ("unit", "%")),
                 TestHarness.Node("dbgVu", "basic.debug", ("label", "vu-out")),
             ],
             [
@@ -223,18 +223,19 @@ internal static class ScriptingAndControlsTests
 
         await engine.DeployAsync(ws);
 
-        // Non-matching source must be filtered out
+        // Non-matching tag must be filtered out
         await engine.InteractNodeAsync("emitOther", "press");
         var wBefore = TestHarness.GetWidgetJson(engine, "vu")!.Value;
-        Assert.Close(0.0, wBefore.GetProperty("peak").GetDouble(), 0.01, "Non-matching source must not update VU peak");
-        Assert.Equal(0, engine.GetDebugHistory().Count(d => d.Label == "vu-out"), "Non-matching source must not pass through");
+        Assert.Close(0.0, wBefore.GetProperty("peak").GetDouble(), 0.01, "Non-matching tag must not update VU peak");
+        Assert.Equal(0, engine.GetDebugHistory().Count(d => d.Label == "vu-out"), "Non-matching tag must not pass through");
 
-        // Matching source updates widget and passes through
+        // Matching tag updates widget and passes through
         await engine.InteractNodeAsync("emitMic", "press");
         var wAfter = TestHarness.GetWidgetJson(engine, "vu")!.Value;
-        Assert.Close(64.0, wAfter.GetProperty("level").GetDouble(), 0.1, "Matching source VU level");
-        Assert.Close(64.0, wAfter.GetProperty("peak").GetDouble(), 0.1, "Matching source VU peak");
-        Assert.Equal("Mic/Aux", wAfter.GetProperty("source").GetString(), "Matching source name");
-        Assert.Equal(1, engine.GetDebugHistory().Count(d => d.Label == "vu-out"), "Matching source must pass through");
+        Assert.Close(64.0, wAfter.GetProperty("level").GetDouble(), 0.1, "Matching tag VU level");
+        Assert.Close(64.0, wAfter.GetProperty("peak").GetDouble(), 0.1, "Matching tag VU peak");
+        Assert.Equal("Mic_Aux", wAfter.GetProperty("source").GetString(), "Matching source label");
+        Assert.Equal("obs1/Mic_Aux", wAfter.GetProperty("tag").GetString(), "Matching tag");
+        Assert.Equal(1, engine.GetDebugHistory().Count(d => d.Label == "vu-out"), "Matching tag must pass through");
     }
 }

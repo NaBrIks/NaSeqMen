@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using NaSeqMen.Core.Messages;
 using NaSeqMen.Core.Nodes;
+using NaSeqMen.Core.Tags;
 
 namespace NaSeqMen.Nodes.Controls;
 
@@ -13,7 +14,7 @@ public sealed class VirtualSliderNode : NodeBase
         DisplayName = "Virtual Slider",
         Category = "Controls",
         Color = "#db2777",
-        Description = "Emulates an analog slider or fader directly on the canvas, with optional external feedback sync.",
+        Description = "Analog fader/slider bound to a Tag + Field on the Tag Bus, with automatic bidirectional feedback sync.",
         WidgetKind = "slider",
         Inputs =
         [
@@ -22,8 +23,8 @@ public sealed class VirtualSliderNode : NodeBase
                 Id = "set",
                 Label = "Set Value",
                 Direction = PortDirection.Input,
-                DataType = PortDataType.Number,
-                Description = "External feedback input to update slider position without causing a loop.",
+                DataType = PortDataType.Tags,
+                Description = "External feedback input (filtered by Tag) to update slider position without causing a loop.",
             },
         ],
         Outputs =
@@ -33,19 +34,37 @@ public sealed class VirtualSliderNode : NodeBase
                 Id = "value",
                 Label = "Value",
                 Direction = PortDirection.Output,
-                DataType = PortDataType.Number,
-                Description = "Emits the current numeric value whenever adjusted.",
+                DataType = PortDataType.Tags,
+                Description = "Emits a Command TagFrame whenever adjusted by the user.",
             },
         ],
         Parameters =
         [
             new ParameterDefinition
             {
+                Key = "tag",
+                Label = "Tag",
+                Kind = ParameterKind.String,
+                DefaultValue = "",
+                Placeholder = "Tag or wildcard (e.g. obs1/Mic_Aux)",
+                Inline = true,
+            },
+            new ParameterDefinition
+            {
+                Key = "field",
+                Label = "Field",
+                Kind = ParameterKind.String,
+                DefaultValue = "",
+                Placeholder = "Auto (vol / val)",
+                Inline = false,
+            },
+            new ParameterDefinition
+            {
                 Key = "min",
                 Label = "Min",
                 Kind = ParameterKind.Number,
                 DefaultValue = 0,
-                Inline = true,
+                Inline = false,
             },
             new ParameterDefinition
             {
@@ -53,7 +72,7 @@ public sealed class VirtualSliderNode : NodeBase
                 Label = "Max",
                 Kind = ParameterKind.Number,
                 DefaultValue = 100,
-                Inline = true,
+                Inline = false,
             },
             new ParameterDefinition
             {
@@ -79,20 +98,14 @@ public sealed class VirtualSliderNode : NodeBase
                 DefaultValue = "%",
                 Inline = false,
             },
-            new ParameterDefinition
-            {
-                Key = "topic",
-                Label = "Topic",
-                Kind = ParameterKind.String,
-                DefaultValue = "control.slider",
-                Inline = false,
-            },
         ],
     };
 
     private double _value;
+    private uint _seq;
 
     public override NodeTypeDescriptor Descriptor => TypeDescriptor;
+    public override bool SupportsHotReload => true;
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
@@ -103,16 +116,40 @@ public sealed class VirtualSliderNode : NodeBase
         return Task.CompletedTask;
     }
 
+    public override Task OnParametersUpdatedAsync(CancellationToken cancellationToken)
+    {
+        var (min, max, step, unit) = ReadConfig();
+        _value = Math.Clamp(_value, min, max);
+        PublishSliderState(_value, min, max, step, unit);
+        Context.ReportStatus(FormatStatus(_value, unit));
+        return Task.CompletedTask;
+    }
+
     public override Task OnInputAsync(string inputPortId, FlowMessage message, CancellationToken cancellationToken)
     {
         if (!string.Equals(inputPortId, "set", StringComparison.Ordinal))
             return Task.CompletedTask;
+        if (string.Equals(message.OriginNodeId, Context.NodeId, StringComparison.Ordinal))
+            return Task.CompletedTask;
 
-        if (!NumericPayloadHelper.TryExtractDouble(message.Payload, out var incoming))
+        var frame = message.ResolveTagFrame();
+        var tagFilter = GetString("tag", "").Trim();
+        if (!frame.TryFind(tagFilter, out var matched))
+            return Task.CompletedTask;
+
+        var fieldFilter = GetString("field", "").Trim();
+        TagFieldValue fv = default;
+        var found = !string.IsNullOrEmpty(fieldFilter)
+            ? matched.TryGetField(fieldFilter, out fv)
+            : (matched.TryGetField(StandardTagFields.Vol, out fv) || matched.TryGetField(StandardTagFields.Val, out fv));
+
+        if (!found || !fv.TryGetDouble(out var incoming))
             return Task.CompletedTask;
 
         var (min, max, step, unit) = ReadConfig();
-        _value = Math.Clamp(incoming, min, max);
+        var targetUnit = SignalUnitExtensions.Parse(unit);
+        var converted = SignalUnitExtensions.ConvertScale(incoming, fv.Unit, targetUnit, min, max);
+        _value = Math.Clamp(Math.Round(converted, 2), min, max);
         PublishSliderState(_value, min, max, step, unit);
         Context.ReportStatus(FormatStatus(_value, unit));
         return Task.CompletedTask;
@@ -131,19 +168,22 @@ public sealed class VirtualSliderNode : NodeBase
         PublishSliderState(_value, min, max, step, unit);
         Context.ReportStatus(FormatStatus(_value, unit));
 
-        var msg = new FlowMessage
-        {
-            Topic = GetString("topic", "control.slider"),
-            Payload = _value,
-            Properties =
-            {
-                ["min"] = min,
-                ["max"] = max,
-                ["unit"] = unit,
-            },
-        };
+        var rawTag = GetString("tag", "").Trim();
+        var rawField = GetString("field", "").Trim();
+        var effectiveTag = string.IsNullOrEmpty(rawTag) ? $"slider/{Context.NodeId}" : rawTag;
+        var effectiveField = !string.IsNullOrEmpty(rawField)
+            ? rawField
+            : (rawTag.Contains('/') ? StandardTagFields.Vol : StandardTagFields.Val);
 
-        await EmitAsync("value", msg, cancellationToken);
+        var signalUnit = SignalUnitExtensions.Parse(unit);
+        var frame = TagFrame.Single(
+            effectiveTag,
+            effectiveField,
+            TagFieldValue.FromNumber(_value, signalUnit),
+            TagIntent.Command,
+            unchecked(++_seq));
+
+        await EmitAsync("value", FlowMessage.FromFrame(frame, Context.NodeId), cancellationToken);
     }
 
     private (double Min, double Max, double Step, string Unit) ReadConfig()
@@ -161,7 +201,8 @@ public sealed class VirtualSliderNode : NodeBase
 
     private void PublishSliderState(double value, double min, double max, double step, string unit)
     {
-        PublishWidgetState(new { value, min, max, step, unit });
+        var tag = GetString("tag", "").Trim();
+        PublishWidgetState(new { value, min, max, step, unit, tag });
     }
 
     private static string FormatStatus(double value, string unit)

@@ -448,62 +448,78 @@ function renderInspector(node, descriptor, callbacks) {
           });
 
           field.append(picker, inp);
-        } else if (descriptor.typeId === "controls.vu-meter" && p.key === "sourceFilter") {
+        } else if ((descriptor.typeId === "controls.vu-meter" || descriptor.typeId === "controls.slider" || descriptor.typeId === "controls.button") && p.key === "tag") {
           const sel = document.createElement("select");
           const customInp = document.createElement("input");
           customInp.type = "text";
           customInp.value = val;
           customInp.placeholder = p.placeholder || "";
           customInp.style.marginTop = "4px";
+          let activeOptions = [];
 
-          const populateSources = () => {
-            const cur = String(node.parameters?.[p.key] ?? val ?? "");
-            const suggestions = typeof NodeWidgets !== "undefined" && NodeWidgets.getVuSourceSuggestions
-              ? NodeWidgets.getVuSourceSuggestions(node, callbacks.getWidgetState)
+          const populateTags = () => {
+            const curTag = String(node.parameters?.tag ?? val ?? "");
+            const curField = String(node.parameters?.field ?? "");
+            activeOptions = typeof NodeWidgets !== "undefined" && NodeWidgets.getAvailableTagOptions
+              ? NodeWidgets.getAvailableTagOptions(node, callbacks.getWidgetState)
               : [];
             sel.replaceChildren();
 
-            const allOpt = document.createElement("option");
-            allOpt.value = "";
-            allOpt.textContent = t("vu.allSources");
-            sel.appendChild(allOpt);
+            const firstOpt = document.createElement("option");
+            firstOpt.value = "";
+            firstOpt.textContent = t("tag.firstInFrame");
+            sel.appendChild(firstOpt);
 
-            for (const s of suggestions) {
+            let matchedIdx = "";
+            activeOptions.forEach((item, idx) => {
               const opt = document.createElement("option");
-              opt.value = s;
-              opt.textContent = s;
+              opt.value = String(idx);
+              opt.textContent = item.display;
               sel.appendChild(opt);
-            }
+              if (matchedIdx === "" && curTag === item.tag && (!curField || curField === (item.field || ""))) {
+                matchedIdx = String(idx);
+              }
+            });
 
             const customOpt = document.createElement("option");
             customOpt.value = "__custom__";
-            customOpt.textContent = t("vu.customSource");
+            customOpt.textContent = t("tag.custom");
             sel.appendChild(customOpt);
 
-            const isCustom = Boolean(cur && !suggestions.includes(cur));
-            sel.value = isCustom ? "__custom__" : cur;
+            const isCustom = Boolean(curTag && matchedIdx === "");
+            sel.value = isCustom ? "__custom__" : matchedIdx;
             customInp.style.display = isCustom ? "" : "none";
           };
 
-          populateSources();
-          sel.addEventListener("pointerdown", populateSources);
-          sel.addEventListener("focus", populateSources);
+          populateTags();
+          sel.addEventListener("pointerdown", populateTags);
+          sel.addEventListener("focus", populateTags);
 
           sel.addEventListener("change", () => {
             if (sel.value === "__custom__") {
               customInp.style.display = "";
-              customInp.value = node.parameters[p.key] || "";
+              customInp.value = node.parameters.tag || "";
               customInp.focus();
-            } else {
+            } else if (sel.value === "") {
               customInp.style.display = "none";
-              customInp.value = sel.value;
-              node.parameters[p.key] = sel.value;
+              customInp.value = "";
+              node.parameters.tag = "";
+              node.parameters.field = "";
               callbacks.onChanged();
+            } else {
+              const picked = activeOptions[Number(sel.value)];
+              if (picked) {
+                customInp.style.display = "none";
+                customInp.value = picked.tag;
+                node.parameters.tag = picked.tag;
+                node.parameters.field = picked.field || "";
+                callbacks.onChanged();
+              }
             }
           });
 
           customInp.addEventListener("input", () => {
-            node.parameters[p.key] = customInp.value;
+            node.parameters.tag = customInp.value;
             callbacks.onChanged();
           });
 

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using NaSeqMen.Core.Tags;
 
 namespace NaSeqMen.Nodes.Obs;
 
@@ -72,17 +73,20 @@ internal static class ObsJsonHelpers
     public static string? GetStringOrNull(JsonElement obj, string key)
         => TryGetString(obj, key, out var value) ? value : null;
 
-    public static double ExtractChannelPeak(JsonElement channel)
+    public static AudioChannelMeter ExtractChannelMeter(JsonElement channel)
     {
         if (channel.ValueKind != JsonValueKind.Array)
-            return 0.0;
+            return new AudioChannelMeter(AudioMeterReading.SilenceDb, AudioMeterReading.SilenceDb, AudioMeterReading.SilenceDb);
 
         var len = channel.GetArrayLength();
-        if (len >= 2 && channel[1].ValueKind == JsonValueKind.Number && channel[1].TryGetDouble(out var peak))
-            return Math.Max(0.0, peak);
-        if (len >= 1 && channel[0].ValueKind == JsonValueKind.Number && channel[0].TryGetDouble(out var mag))
-            return Math.Max(0.0, mag);
-        return 0.0;
+        double rmsMul = len >= 1 && channel[0].ValueKind == JsonValueKind.Number && channel[0].TryGetDouble(out var m0) ? Math.Max(0.0, m0) : 0.0;
+        double peakMul = len >= 2 && channel[1].ValueKind == JsonValueKind.Number && channel[1].TryGetDouble(out var m1) ? Math.Max(0.0, m1) : rmsMul;
+        double inPeakMul = len >= 3 && channel[2].ValueKind == JsonValueKind.Number && channel[2].TryGetDouble(out var m2) ? Math.Max(0.0, m2) : peakMul;
+
+        return new AudioChannelMeter(
+            (float)SignalUnitExtensions.MulToDb(rmsMul),
+            (float)SignalUnitExtensions.MulToDb(peakMul),
+            (float)SignalUnitExtensions.MulToDb(inPeakMul));
     }
 
     public static bool TryParseDouble(object? value, out double result)

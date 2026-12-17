@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using NaSeqMen.Core.Messages;
 using NaSeqMen.Core.Nodes;
+using NaSeqMen.Core.Tags;
 
 namespace NaSeqMen.Nodes.Controls;
 
@@ -13,7 +14,7 @@ public sealed class VirtualButtonNode : NodeBase
         DisplayName = "Virtual Button",
         Category = "Controls",
         Color = "#d97706",
-        Description = "Emulates a momentary or toggle button directly on the canvas, with optional external state feedback.",
+        Description = "Momentary or toggle button bound to a Tag + Field on the Tag Bus, with external feedback sync.",
         WidgetKind = "button",
         SupportsManualTrigger = true,
         Inputs =
@@ -23,8 +24,8 @@ public sealed class VirtualButtonNode : NodeBase
                 Id = "set",
                 Label = "Set State",
                 Direction = PortDirection.Input,
-                DataType = PortDataType.Boolean,
-                Description = "Optional feedback input to sync visual toggle state without re-emitting.",
+                DataType = PortDataType.Tags,
+                Description = "Feedback input (filtered by Tag) to sync visual state without re-emitting.",
             },
         ],
         Outputs =
@@ -34,20 +35,38 @@ public sealed class VirtualButtonNode : NodeBase
                 Id = "press",
                 Label = "Press",
                 Direction = PortDirection.Output,
-                DataType = PortDataType.Any,
-                Description = "Emits payload on button press or toggle change.",
+                DataType = PortDataType.Tags,
+                Description = "Emits a Command TagFrame on button press or toggle.",
             },
             new PortDefinition
             {
                 Id = "release",
                 Label = "Release",
                 Direction = PortDirection.Output,
-                DataType = PortDataType.Any,
-                Description = "Emits payload on button release in momentary mode.",
+                DataType = PortDataType.Tags,
+                Description = "Emits a Command TagFrame on button release in momentary mode.",
             },
         ],
         Parameters =
         [
+            new ParameterDefinition
+            {
+                Key = "tag",
+                Label = "Tag",
+                Kind = ParameterKind.String,
+                DefaultValue = "",
+                Placeholder = "Tag or wildcard (e.g. obs1/Mic_Aux)",
+                Inline = true,
+            },
+            new ParameterDefinition
+            {
+                Key = "field",
+                Label = "Field",
+                Kind = ParameterKind.String,
+                DefaultValue = "",
+                Placeholder = "Auto (val / mute)",
+                Inline = false,
+            },
             new ParameterDefinition
             {
                 Key = "buttonLabel",
@@ -75,8 +94,8 @@ public sealed class VirtualButtonNode : NodeBase
                 Label = "On / Press Payload",
                 Kind = ParameterKind.String,
                 DefaultValue = "toggle",
-                Inline = true,
-                Description = "Supports string, number, true/false",
+                Inline = false,
+                Description = "Supports toggle, true/false, number, or string",
             },
             new ParameterDefinition
             {
@@ -86,20 +105,14 @@ public sealed class VirtualButtonNode : NodeBase
                 DefaultValue = "false",
                 Inline = false,
             },
-            new ParameterDefinition
-            {
-                Key = "topic",
-                Label = "Topic",
-                Kind = ParameterKind.String,
-                DefaultValue = "control.button",
-                Inline = false,
-            },
         ],
     };
 
     private bool _isOn;
+    private uint _seq;
 
     public override NodeTypeDescriptor Descriptor => TypeDescriptor;
+    public override bool SupportsHotReload => true;
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
@@ -108,15 +121,50 @@ public sealed class VirtualButtonNode : NodeBase
         return Task.CompletedTask;
     }
 
+    public override Task OnParametersUpdatedAsync(CancellationToken cancellationToken)
+    {
+        PublishState(_isOn);
+        return Task.CompletedTask;
+    }
+
     public override Task OnInputAsync(string inputPortId, FlowMessage message, CancellationToken cancellationToken)
     {
         if (!string.Equals(inputPortId, "set", StringComparison.Ordinal))
             return Task.CompletedTask;
-
-        if (!TryExtractBool(message.Payload, out var active))
+        if (string.Equals(message.OriginNodeId, Context.NodeId, StringComparison.Ordinal))
             return Task.CompletedTask;
 
-        _isOn = active;
+        var frame = message.ResolveTagFrame();
+        var tagFilter = GetString("tag", "").Trim();
+        if (!frame.TryFind(tagFilter, out var matched))
+            return Task.CompletedTask;
+
+        var fieldFilter = GetString("field", "").Trim();
+        TagFieldValue fv = default;
+        var found = !string.IsNullOrEmpty(fieldFilter)
+            ? matched.TryGetField(fieldFilter, out fv)
+            : (matched.TryGetField(StandardTagFields.Mute, out fv)
+               || matched.TryGetField(StandardTagFields.Active, out fv)
+               || matched.TryGetField(StandardTagFields.Val, out fv));
+
+        if (!found)
+            return Task.CompletedTask;
+
+        bool nextOn;
+        if (fv.Kind == TagValueKind.Text)
+        {
+            var onText = GetString("payload", "toggle").Trim();
+            if (fv.TryGetBool(out var parsedBool))
+                nextOn = parsedBool;
+            else
+                nextOn = string.Equals(fv.TextValue?.Trim(), onText, StringComparison.OrdinalIgnoreCase);
+        }
+        else if (!fv.TryGetBool(out nextOn))
+        {
+            return Task.CompletedTask;
+        }
+
+        _isOn = nextOn;
         PublishState(_isOn);
         Context.ReportStatus(_isOn ? "ON" : "OFF");
         return Task.CompletedTask;
@@ -144,8 +192,6 @@ public sealed class VirtualButtonNode : NodeBase
     private async Task HandlePressAsync(CancellationToken cancellationToken)
     {
         var isToggle = IsToggleMode();
-        var topic = GetString("topic", "control.button");
-
         if (isToggle)
         {
             _isOn = !_isOn;
@@ -155,19 +201,7 @@ public sealed class VirtualButtonNode : NodeBase
             var raw = _isOn
                 ? GetString("payload", "toggle")
                 : GetString("offPayload", "false");
-
-            var msg = new FlowMessage
-            {
-                Topic = topic,
-                Payload = ParseTypedPayload(raw),
-                Properties =
-                {
-                    ["mode"] = "toggle",
-                    ["state"] = _isOn,
-                    ["action"] = "toggle",
-                },
-            };
-
+            var msg = BuildCommandMessage(raw);
             await EmitAsync("press", msg, cancellationToken);
             return;
         }
@@ -176,18 +210,7 @@ public sealed class VirtualButtonNode : NodeBase
         PublishState(true);
         Context.ReportStatus("pressed");
 
-        var pressMsg = new FlowMessage
-        {
-            Topic = topic,
-            Payload = ParseTypedPayload(GetString("payload", "toggle")),
-            Properties =
-            {
-                ["mode"] = "momentary",
-                ["state"] = true,
-                ["action"] = "press",
-            },
-        };
-
+        var pressMsg = BuildCommandMessage(GetString("payload", "toggle"));
         await EmitAsync("press", pressMsg, cancellationToken);
     }
 
@@ -200,19 +223,41 @@ public sealed class VirtualButtonNode : NodeBase
         PublishState(false);
         Context.ReportStatus("released");
 
-        var releaseMsg = new FlowMessage
-        {
-            Topic = GetString("topic", "control.button"),
-            Payload = ParseTypedPayload(GetString("offPayload", "false")),
-            Properties =
-            {
-                ["mode"] = "momentary",
-                ["state"] = false,
-                ["action"] = "release",
-            },
-        };
-
+        var releaseMsg = BuildCommandMessage(GetString("offPayload", "false"));
         await EmitAsync("release", releaseMsg, cancellationToken);
+    }
+
+    private FlowMessage BuildCommandMessage(string raw)
+    {
+        var rawTag = GetString("tag", "").Trim();
+        var rawField = GetString("field", "").Trim();
+        var effectiveTag = string.IsNullOrEmpty(rawTag) ? $"button/{Context.NodeId}" : rawTag;
+        var effectiveField = string.IsNullOrEmpty(rawField) ? StandardTagFields.Val : rawField;
+        var fieldVal = ParseFieldValue(raw);
+
+        var frame = TagFrame.Single(
+            effectiveTag,
+            effectiveField,
+            fieldVal,
+            TagIntent.Command,
+            unchecked(++_seq));
+        return FlowMessage.FromFrame(frame, Context.NodeId);
+    }
+
+    private static TagFieldValue ParseFieldValue(string raw)
+    {
+        var trimmed = raw.Trim();
+        if (string.Equals(trimmed, "toggle", StringComparison.OrdinalIgnoreCase))
+            return TagFieldValue.Trigger("toggle");
+        if (string.Equals(trimmed, "true", StringComparison.OrdinalIgnoreCase))
+            return TagFieldValue.FromBool(true);
+        if (string.Equals(trimmed, "false", StringComparison.OrdinalIgnoreCase))
+            return TagFieldValue.FromBool(false);
+        if (double.TryParse(trimmed, NumberStyles.Float | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
+            && double.IsFinite(number))
+            return TagFieldValue.FromNumber(number);
+
+        return TagFieldValue.FromText(raw);
     }
 
     private bool IsToggleMode()
@@ -221,95 +266,7 @@ public sealed class VirtualButtonNode : NodeBase
     private void PublishState(bool active)
     {
         var label = GetString("buttonLabel", "Press");
-        PublishWidgetState(new { active, label });
-    }
-
-    public static object ParseTypedPayload(string raw)
-    {
-        var trimmed = raw.Trim();
-        if (string.Equals(trimmed, "true", StringComparison.OrdinalIgnoreCase))
-            return true;
-        if (string.Equals(trimmed, "false", StringComparison.OrdinalIgnoreCase))
-            return false;
-        if (double.TryParse(trimmed, NumberStyles.Float | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
-            && double.IsFinite(number))
-            return number;
-
-        return raw;
-    }
-
-    private static bool TryExtractBool(object? payload, out bool value)
-    {
-        switch (payload)
-        {
-            case bool b:
-                value = b;
-                return true;
-            case int i:
-                value = i != 0;
-                return true;
-            case long l:
-                value = l != 0;
-                return true;
-            case double d when double.IsFinite(d):
-                value = Math.Abs(d) > double.Epsilon;
-                return true;
-            case float f when float.IsFinite(f):
-                value = Math.Abs(f) > float.Epsilon;
-                return true;
-            case decimal m:
-                value = m != 0m;
-                return true;
-            case JsonElement je:
-                return TryExtractBoolFromJson(je, out value);
-            case string s:
-                return TryParseBoolString(s, out value);
-            default:
-                value = false;
-                return false;
-        }
-    }
-
-    private static bool TryExtractBoolFromJson(JsonElement element, out bool value)
-    {
-        switch (element.ValueKind)
-        {
-            case JsonValueKind.True:
-                value = true;
-                return true;
-            case JsonValueKind.False:
-                value = false;
-                return true;
-            case JsonValueKind.Number when element.TryGetDouble(out var d):
-                value = Math.Abs(d) > double.Epsilon;
-                return true;
-            case JsonValueKind.String:
-                return TryParseBoolString(element.GetString() ?? string.Empty, out value);
-            default:
-                value = false;
-                return false;
-        }
-    }
-
-    private static bool TryParseBoolString(string text, out bool value)
-    {
-        var trimmed = text.Trim();
-        if (bool.TryParse(trimmed, out value))
-            return true;
-        if (string.Equals(trimmed, "1", StringComparison.Ordinal)
-            || string.Equals(trimmed, "on", StringComparison.OrdinalIgnoreCase))
-        {
-            value = true;
-            return true;
-        }
-        if (string.Equals(trimmed, "0", StringComparison.Ordinal)
-            || string.Equals(trimmed, "off", StringComparison.OrdinalIgnoreCase))
-        {
-            value = false;
-            return true;
-        }
-
-        value = false;
-        return false;
+        var tag = GetString("tag", "").Trim();
+        PublishWidgetState(new { active, label, tag });
     }
 }

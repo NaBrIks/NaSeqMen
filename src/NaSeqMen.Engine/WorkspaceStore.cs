@@ -398,11 +398,12 @@ public sealed class WorkspaceStore
                 Enabled = true,
                 Parameters = new Dictionary<string, JsonElement>
                 {
+                    ["tag"] = J("obs1/Mic_Aux"),
+                    ["field"] = J("mute"),
                     ["buttonLabel"] = J("Toggle Mute"),
                     ["mode"] = J("toggle"),
                     ["payload"] = J("toggle"),
                     ["offPayload"] = J("toggle"),
-                    ["topic"] = J("obs.mute"),
                 },
             },
             new NodeInstance
@@ -415,12 +416,13 @@ public sealed class WorkspaceStore
                 Enabled = true,
                 Parameters = new Dictionary<string, JsonElement>
                 {
+                    ["tag"] = J("obs1/Mic_Aux"),
+                    ["field"] = J("vol"),
                     ["min"] = J(0),
                     ["max"] = J(100),
                     ["step"] = J(1),
                     ["defaultValue"] = J(75),
                     ["unit"] = J("%"),
-                    ["topic"] = J("obs.volume"),
                 },
             },
             new NodeInstance
@@ -434,14 +436,12 @@ public sealed class WorkspaceStore
                 Parameters = new Dictionary<string, JsonElement>
                 {
                     ["enabled"] = J(false),
+                    ["tagPrefix"] = J("obs1"),
                     ["host"] = J("127.0.0.1"),
                     ["port"] = J(4455),
                     ["password"] = J(""),
-                    ["audioSource"] = J(""),
-                    ["sceneName"] = J(""),
                     ["subscribeMeters"] = J(true),
                     ["meterThrottleMs"] = J(50),
-                    ["volumeScale"] = J("percent"),
                 },
             },
             new NodeInstance
@@ -454,7 +454,8 @@ public sealed class WorkspaceStore
                 Enabled = true,
                 Parameters = new Dictionary<string, JsonElement>
                 {
-                    ["sourceFilter"] = J(""),
+                    ["tag"] = J("obs1/Mic_Aux"),
+                    ["field"] = J(""),
                     ["min"] = J(0),
                     ["max"] = J(100),
                     ["unit"] = J("%"),
@@ -478,11 +479,13 @@ public sealed class WorkspaceStore
         ],
         Edges =
         [
-            new EdgeConnection { Id = "e-obs-1", FromNodeId = "n-btn-mute", FromPortId = "press", ToNodeId = "n-obs", ToPortId = "mute" },
-            new EdgeConnection { Id = "e-obs-2", FromNodeId = "n-sld-vol", FromPortId = "value", ToNodeId = "n-obs", ToPortId = "volume" },
-            new EdgeConnection { Id = "e-obs-3", FromNodeId = "n-obs", FromPortId = "vuLevel", ToNodeId = "n-vu-obs", ToPortId = "in" },
+            new EdgeConnection { Id = "e-obs-1", FromNodeId = "n-btn-mute", FromPortId = "press", ToNodeId = "n-obs", ToPortId = "in" },
+            new EdgeConnection { Id = "e-obs-2", FromNodeId = "n-sld-vol", FromPortId = "value", ToNodeId = "n-obs", ToPortId = "in" },
+            new EdgeConnection { Id = "e-obs-3", FromNodeId = "n-obs", FromPortId = "tags", ToNodeId = "n-vu-obs", ToPortId = "in" },
             new EdgeConnection { Id = "e-obs-4", FromNodeId = "n-obs", FromPortId = "status", ToNodeId = "n-dbg-obs", ToPortId = "in" },
-            new EdgeConnection { Id = "e-obs-5", FromNodeId = "n-sld-vol", FromPortId = "value", ToNodeId = "n-vu-obs", ToPortId = "in" },
+            new EdgeConnection { Id = "e-obs-5", FromNodeId = "n-sld-vol", FromPortId = "value", ToNodeId = "n-vu-obs", ToPortId = "setpoint" },
+            new EdgeConnection { Id = "e-obs-6", FromNodeId = "n-obs", FromPortId = "tags", ToNodeId = "n-sld-vol", ToPortId = "set" },
+            new EdgeConnection { Id = "e-obs-7", FromNodeId = "n-obs", FromPortId = "tags", ToNodeId = "n-btn-mute", ToPortId = "set" },
         ],
     };
 }

@@ -4,4 +4,7 @@
     <RootNamespace>NaSeqMen.Core</RootNamespace>
     <AssemblyName>NaSeqMen.Core</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Formats.Cbor" Version="10.0.15" />
+  </ItemGroup>
 </Project>

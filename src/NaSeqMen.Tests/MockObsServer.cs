@@ -28,7 +28,16 @@ internal sealed class MockObsServer : IAsyncDisposable
     private int _authFailureCount;
     private int _lastEventSubscriptions;
     private string _currentScene = "Main";
-    private bool _micMuted;
+    private readonly ConcurrentDictionary<string, double> _volumesDb = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Mic/Aux"] = -12.0,
+        ["Desktop Audio"] = -18.0,
+    };
+    private readonly ConcurrentDictionary<string, bool> _mutes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Mic/Aux"] = false,
+        ["Desktop Audio"] = true,
+    };
 
     public MockObsServer(string password = "secret123")
     {
@@ -47,13 +56,20 @@ internal sealed class MockObsServer : IAsyncDisposable
 
     public IReadOnlyList<MockObsRequest> GetRequests() => _requests.ToArray();
 
-    public Task SendVolumeMetersAsync(string inputName, double[][] inputLevelsMul)
+    public Task SendVolumeMetersBatchAsync(params (string InputName, double[][] LevelsMul)[] items)
         => SendEventAsync("InputVolumeMeters", 1 << 16, new
         {
-            inputs = new[]
-            {
-                new { inputName, inputLevelsMul },
-            },
+            inputs = items.Select(x => new { inputName = x.InputName, inputLevelsMul = x.LevelsMul }).ToArray(),
+        });
+
+    public Task SendVolumeMetersAsync(string inputName, double[][] inputLevelsMul)
+        => SendVolumeMetersBatchAsync((inputName, inputLevelsMul));
+
+    public Task SendMuteChangedAsync(string inputName, bool inputMuted)
+        => SendEventAsync("InputMuteStateChanged", 1 << 3, new
+        {
+            inputName,
+            inputMuted,
         });
 
     public Task SendVolumeChangedAsync(string inputName, double inputVolumeMul, double inputVolumeDb)
@@ -229,9 +245,13 @@ internal sealed class MockObsServer : IAsyncDisposable
                     new { inputName = "Desktop Audio", inputKind = "wasapi_output_capture" },
                 },
             },
-            "ToggleInputMute" => ToggleMuteResponse(),
-            "SetInputMute" => new { },
-            "SetInputVolume" => new { },
+            "GetInputVolume" => GetInputVolumeResponse(requestData),
+            "GetInputMute" => GetInputMuteResponse(requestData),
+            "GetRecordStatus" => new { outputActive = false, outputState = "OBS_WEBSOCKET_OUTPUT_STOPPED" },
+            "GetStreamStatus" => new { outputActive = false, outputState = "OBS_WEBSOCKET_OUTPUT_STOPPED" },
+            "ToggleInputMute" => ToggleMuteResponse(requestData),
+            "SetInputMute" => SetMuteResponse(requestData),
+            "SetInputVolume" => SetVolumeResponse(requestData),
             "SetCurrentProgramScene" => UpdateSceneResponse(requestData),
             "ToggleRecord" => new { outputActive = true },
             "ToggleStream" => new { outputActive = true },
@@ -251,10 +271,62 @@ internal sealed class MockObsServer : IAsyncDisposable
         }, ct).ConfigureAwait(false);
     }
 
-    private object ToggleMuteResponse()
+    private object GetInputVolumeResponse(JsonElement? data)
     {
-        _micMuted = !_micMuted;
-        return new { inputMuted = _micMuted };
+        var name = GetInputName(data) ?? "Mic/Aux";
+        var db = _volumesDb.TryGetValue(name, out var d) ? d : -12.0;
+        var mul = db <= -100.0 ? 0.0 : Math.Pow(10.0, db / 20.0);
+        return new { inputVolumeMul = mul, inputVolumeDb = db };
+    }
+
+    private object GetInputMuteResponse(JsonElement? data)
+    {
+        var name = GetInputName(data) ?? "Mic/Aux";
+        var muted = _mutes.TryGetValue(name, out var m) && m;
+        return new { inputMuted = muted };
+    }
+
+    private object ToggleMuteResponse(JsonElement? data)
+    {
+        var name = GetInputName(data) ?? "Mic/Aux";
+        var next = !(_mutes.TryGetValue(name, out var cur) && cur);
+        _mutes[name] = next;
+        return new { inputMuted = next };
+    }
+
+    private object SetMuteResponse(JsonElement? data)
+    {
+        var name = GetInputName(data) ?? "Mic/Aux";
+        if (data is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty("inputMuted", out var m) &&
+            (m.ValueKind == JsonValueKind.True || m.ValueKind == JsonValueKind.False))
+        {
+            _mutes[name] = m.GetBoolean();
+        }
+        return new { };
+    }
+
+    private object SetVolumeResponse(JsonElement? data)
+    {
+        var name = GetInputName(data) ?? "Mic/Aux";
+        if (data is { ValueKind: JsonValueKind.Object } obj)
+        {
+            if (obj.TryGetProperty("inputVolumeDb", out var dbEl) && dbEl.TryGetDouble(out var db))
+                _volumesDb[name] = db;
+            else if (obj.TryGetProperty("inputVolumeMul", out var mulEl) && mulEl.TryGetDouble(out var mul))
+                _volumesDb[name] = mul <= 0.000001 ? -100.0 : 20.0 * Math.Log10(mul);
+        }
+        return new { };
+    }
+
+    private static string? GetInputName(JsonElement? data)
+    {
+        if (data is { ValueKind: JsonValueKind.Object } obj &&
+            obj.TryGetProperty("inputName", out var el) &&
+            el.ValueKind == JsonValueKind.String)
+        {
+            return el.GetString();
+        }
+        return null;
     }
 
     private object UpdateSceneResponse(JsonElement? data)

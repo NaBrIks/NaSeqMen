@@ -1,6 +1,7 @@
 using System.Globalization;
 using NaSeqMen.Core.Messages;
 using NaSeqMen.Core.Nodes;
+using NaSeqMen.Core.Tags;
 
 namespace NaSeqMen.Nodes.Controls;
 
@@ -15,25 +16,25 @@ public sealed class VuMeterNode : NodeBase
         DisplayName = "VU Meter",
         Category = "Controls",
         Color = "#059669",
-        Description = "Live visual audio or level meter with peak hold, optional setpoint marker, and source filtering.",
+        Description = "Live multi-channel audio or level meter on the Tag Bus with RMS/Peak/InPeak, peak hold, setpoint marker, and MQTT-style tag filter.",
         WidgetKind = "vu-meter",
         Inputs =
         [
             new PortDefinition
             {
                 Id = "in",
-                Label = "Level",
+                Label = "Signal",
                 Direction = PortDirection.Input,
-                DataType = PortDataType.Number,
-                Description = "Incoming numeric level measurement.",
+                DataType = PortDataType.Tags,
+                Description = "Incoming TagFrame (audio meter or numeric level).",
             },
             new PortDefinition
             {
                 Id = "setpoint",
                 Label = "Setpoint",
                 Direction = PortDirection.Input,
-                DataType = PortDataType.Number,
-                Description = "Target setpoint/threshold value shown as a marker on the meter without altering the live level.",
+                DataType = PortDataType.Tags,
+                Description = "Target setpoint/threshold shown across all meter bars without altering live levels.",
             },
         ],
         Outputs =
@@ -43,20 +44,29 @@ public sealed class VuMeterNode : NodeBase
                 Id = "out",
                 Label = "Pass-through",
                 Direction = PortDirection.Output,
-                DataType = PortDataType.Number,
-                Description = "Forwards matching level messages downstream.",
+                DataType = PortDataType.Tags,
+                Description = "Forwards the matched 1-entry TagFrame downstream.",
             },
         ],
         Parameters =
         [
             new ParameterDefinition
             {
-                Key = "sourceFilter",
-                Label = "Source Filter",
+                Key = "tag",
+                Label = "Tag Filter",
                 Kind = ParameterKind.String,
                 DefaultValue = "",
-                Placeholder = "Source name or topic (optional)",
+                Placeholder = "Tag or wildcard (empty = first in frame)",
                 Inline = true,
+            },
+            new ParameterDefinition
+            {
+                Key = "field",
+                Label = "Field",
+                Kind = ParameterKind.String,
+                DefaultValue = "",
+                Placeholder = "Auto (meter / val)",
+                Inline = false,
             },
             new ParameterDefinition
             {
@@ -101,20 +111,24 @@ public sealed class VuMeterNode : NodeBase
         ],
     };
 
+    private sealed record ChannelViewModel(double Rms, double Peak, double InPeak, double Hold, string Label);
+
     private readonly object _stateLock = new();
-    private double _peak;
-    private DateTimeOffset _peakSetAt;
-    private DateTimeOffset _lastUpdateAt;
+    private readonly List<double> _chPeaks = [];
+    private readonly List<DateTimeOffset> _chPeakSetAt = [];
+    private readonly List<DateTimeOffset> _chLastAt = [];
+    private ChannelViewModel[] _channels = [];
     private double _level;
-    private double _left;
-    private double _right;
+    private double _peak;
     private double? _db;
     private double _raw;
+    private string _tag = string.Empty;
     private string _source = string.Empty;
+    private string _layout = "stereo";
     private double? _setpoint;
-    private double? _setpointRaw;
-    private readonly List<string> _seenSources = [];
-    private readonly HashSet<string> _seenSourceSet = new(StringComparer.OrdinalIgnoreCase);
+    private string? _setpointText;
+    private readonly List<string> _seenTags = [];
+    private readonly HashSet<string> _seenTagSet = new(StringComparer.OrdinalIgnoreCase);
 
     public override NodeTypeDescriptor Descriptor => TypeDescriptor;
     public override bool SupportsHotReload => true;
@@ -123,19 +137,21 @@ public sealed class VuMeterNode : NodeBase
     {
         lock (_stateLock)
         {
-            _peak = 0;
-            _peakSetAt = DateTimeOffset.UtcNow;
-            _lastUpdateAt = _peakSetAt;
+            _chPeaks.Clear();
+            _chPeakSetAt.Clear();
+            _chLastAt.Clear();
+            _channels = [];
             _level = 0;
-            _left = 0;
-            _right = 0;
+            _peak = 0;
             _db = null;
             _raw = 0;
+            _tag = string.Empty;
             _source = string.Empty;
+            _layout = "stereo";
             _setpoint = null;
-            _setpointRaw = null;
-            _seenSources.Clear();
-            _seenSourceSet.Clear();
+            _setpointText = null;
+            _seenTags.Clear();
+            _seenTagSet.Clear();
         }
 
         PublishCurrentState();
@@ -150,79 +166,148 @@ public sealed class VuMeterNode : NodeBase
 
     public override async Task OnInputAsync(string inputPortId, FlowMessage message, CancellationToken cancellationToken)
     {
-        if (!NumericPayloadHelper.TryExtractDouble(message.Payload, out var val))
+        var frame = message.ResolveTagFrame();
+        if (frame.Entries.Count == 0)
             return;
 
-        if (string.Equals(inputPortId, "setpoint", StringComparison.Ordinal))
+        var addedTag = false;
+        lock (_stateLock)
         {
-            var spPercent = NormalizePercent(val);
-            lock (_stateLock)
+            foreach (var candidate in frame.Entries)
             {
-                _setpoint = Math.Round(spPercent, 1);
-                _setpointRaw = val;
-            }
-            PublishCurrentState();
-            return;
-        }
-
-        var inputName = TryGetStringProperty(message.Properties, "inputName");
-        var candidateSource = !string.IsNullOrWhiteSpace(inputName) ? inputName.Trim() : (message.Topic ?? string.Empty).Trim();
-        var addedNewSource = false;
-        if (!string.IsNullOrEmpty(candidateSource))
-        {
-            lock (_stateLock)
-            {
-                if (_seenSources.Count < 48 && _seenSourceSet.Add(candidateSource))
+                if (!string.IsNullOrWhiteSpace(candidate.Tag) && _seenTags.Count < 64 && _seenTagSet.Add(candidate.Tag))
                 {
-                    _seenSources.Add(candidateSource);
-                    addedNewSource = true;
+                    _seenTags.Add(candidate.Tag);
+                    addedTag = true;
                 }
             }
         }
 
-        var sourceFilter = GetString("sourceFilter", "").Trim();
-        if (!string.IsNullOrEmpty(sourceFilter) && !MatchesFilter(sourceFilter, inputName, message.Topic))
+        var tagFilter = GetString("tag", "").Trim();
+        var fieldFilter = GetString("field", "").Trim();
+
+        if (!frame.TryFind(tagFilter, out var matched))
         {
-            if (addedNewSource)
-                PublishCurrentState();
+            if (addedTag) PublishCurrentState();
             return;
         }
 
+        if (string.Equals(inputPortId, "setpoint", StringComparison.Ordinal))
+        {
+            TagFieldValue spVal = default;
+            var hasSp = !string.IsNullOrEmpty(fieldFilter)
+                ? matched.TryGetField(fieldFilter, out spVal)
+                : (matched.TryGetField(StandardTagFields.Vol, out spVal) || matched.TryGetField(StandardTagFields.Val, out spVal));
+
+            if (hasSp && spVal.TryGetDouble(out var spNum))
+                UpdateSetpoint(spNum, spVal.Unit);
+            return;
+        }
+
+        // Inline setpoint extraction if a multi-field TagEntry carries vol alongside meter
+        if (!string.Equals(fieldFilter, StandardTagFields.Vol, StringComparison.OrdinalIgnoreCase) &&
+            matched.TryGetField(StandardTagFields.Vol, out var inlineVol) &&
+            inlineVol.TryGetDouble(out var inlineVolNum))
+        {
+            UpdateSetpoint(inlineVolNum, inlineVol.Unit);
+        }
+
+        TagFieldValue primary = default;
+        var hasPrimary = !string.IsNullOrEmpty(fieldFilter)
+            ? matched.TryGetField(fieldFilter, out primary)
+            : (matched.TryGetField(StandardTagFields.Meter, out primary) || matched.TryGetField(StandardTagFields.Val, out primary));
+
+        if (!hasPrimary)
+            return;
+
+        var displayLabel = ExtractDisplayLabel(matched.Tag);
         var unit = GetString("unit", "%");
-        var percent = NormalizePercent(val);
 
-        var left = TryGetDoubleProperty(message.Properties, "leftPercent", out var leftVal)
-            ? Math.Clamp(leftVal, 0.0, 100.0)
-            : percent;
-        var right = TryGetDoubleProperty(message.Properties, "rightPercent", out var rightVal)
-            ? Math.Clamp(rightVal, 0.0, 100.0)
-            : percent;
-        double? db = TryGetDoubleProperty(message.Properties, "db", out var dbVal)
-            ? Math.Round(dbVal, 1)
-            : null;
+        if (primary.Kind == TagValueKind.AudioMeter && primary.MeterValue is { } meter)
+        {
+            var chCount = meter.Channels.Length;
+            var chViews = new ChannelViewModel[chCount];
+            double maxPeakPct = 0;
+            double maxHoldPct = 0;
 
-        var peak = UpdatePeakHold(percent);
-        var source = !string.IsNullOrEmpty(inputName) ? inputName : (message.Topic ?? string.Empty);
+            for (var i = 0; i < chCount; i++)
+            {
+                var ch = meter.Channels[i];
+                var rmsPct = SignalUnitExtensions.DbToVuPercent(ch.RmsDb);
+                var peakPct = SignalUnitExtensions.DbToVuPercent(ch.PeakDb);
+                var inPeakPct = SignalUnitExtensions.DbToVuPercent(ch.InputPeakDb);
+                var holdPct = UpdateChannelPeakHold(i, peakPct);
+                var chLbl = AudioMeterReading.GetChannelShortLabel(meter.Layout, i, chCount);
+                chViews[i] = new ChannelViewModel(rmsPct, peakPct, inPeakPct, holdPct, chLbl);
+                if (peakPct > maxPeakPct) maxPeakPct = peakPct;
+                if (holdPct > maxHoldPct) maxHoldPct = holdPct;
+            }
+
+            var effLayout = meter.Layout == AudioChannelLayout.Unknown ? AudioMeterReading.InferLayout(chCount) : meter.Layout;
+            var maxDb = Math.Round((double)meter.MaxPeakDb, 1);
+
+            lock (_stateLock)
+            {
+                _channels = chViews;
+                _level = Math.Round(maxPeakPct, 1);
+                _peak = Math.Round(maxHoldPct, 1);
+                _db = maxDb;
+                _raw = maxDb;
+                _tag = matched.Tag;
+                _source = displayLabel;
+                _layout = effLayout.ToString().ToLowerInvariant();
+            }
+
+            PublishCurrentState();
+            Context.ReportStatus($"{maxDb.ToString("0.0", CultureInfo.InvariantCulture)} dB");
+            await EmitAsync("out", FlowMessage.FromFrame(new TagFrame([matched], frame.Timestamp), Context.NodeId), cancellationToken);
+            return;
+        }
+
+        if (primary.TryGetDouble(out var scalar))
+        {
+            var isDb = primary.Unit is SignalUnit.Db or SignalUnit.Dbfs;
+            var pct = isDb ? SignalUnitExtensions.DbToVuPercent(scalar) : NormalizePercent(scalar);
+            var hold = UpdateChannelPeakHold(0, pct);
+            var chView = new ChannelViewModel(pct, pct, pct, hold, "M");
+            double? dbOpt = isDb ? Math.Round(scalar, 1) : null;
+
+            lock (_stateLock)
+            {
+                _channels = [chView];
+                _level = Math.Round(pct, 1);
+                _peak = Math.Round(hold, 1);
+                _db = dbOpt;
+                _raw = scalar;
+                _tag = matched.Tag;
+                _source = displayLabel;
+                _layout = "mono";
+            }
+
+            PublishCurrentState();
+            var status = dbOpt.HasValue
+                ? $"{dbOpt.Value.ToString("0.0", CultureInfo.InvariantCulture)} dB"
+                : $"{scalar.ToString("0.#", CultureInfo.InvariantCulture)}{unit}";
+            Context.ReportStatus(status);
+            await EmitAsync("out", FlowMessage.FromFrame(new TagFrame([matched], frame.Timestamp), Context.NodeId), cancellationToken);
+        }
+    }
+
+    private void UpdateSetpoint(double value, SignalUnit incomingUnit)
+    {
+        var isDb = incomingUnit is SignalUnit.Db or SignalUnit.Dbfs;
+        var spPercent = isDb ? SignalUnitExtensions.DbToVuPercent(value) : NormalizePercent(value);
+        var unitSuffix = incomingUnit != SignalUnit.None ? incomingUnit.ToSymbol() : GetString("unit", "%");
+        var text = isDb
+            ? $"{value.ToString("0.0", CultureInfo.InvariantCulture)} dB"
+            : $"{value.ToString("0.#", CultureInfo.InvariantCulture)}{unitSuffix}";
 
         lock (_stateLock)
         {
-            _level = Math.Round(percent, 1);
-            _left = Math.Round(left, 1);
-            _right = Math.Round(right, 1);
-            _peak = peak;
-            _db = db;
-            _raw = val;
-            _source = source;
+            _setpoint = Math.Round(spPercent, 1);
+            _setpointText = text;
         }
-
         PublishCurrentState();
-
-        var status = db.HasValue
-            ? $"{db.Value.ToString("0.0", CultureInfo.InvariantCulture)} dB"
-            : $"{val.ToString("0.#", CultureInfo.InvariantCulture)}{unit}";
-        Context.ReportStatus(status);
-
-        await EmitAsync("out", message.Clone(), cancellationToken);
     }
 
     private double NormalizePercent(double val)
@@ -235,11 +320,50 @@ public sealed class VuMeterNode : NodeBase
             : Math.Clamp((val - min) / span * 100.0, 0.0, 100.0);
     }
 
+    private double UpdateChannelPeakHold(int index, double percent)
+    {
+        var now = DateTimeOffset.UtcNow;
+        lock (_stateLock)
+        {
+            while (_chPeaks.Count <= index)
+            {
+                _chPeaks.Add(0);
+                _chPeakSetAt.Add(now);
+                _chLastAt.Add(now);
+            }
+
+            var current = _chPeaks[index];
+            if (percent >= current)
+            {
+                current = percent;
+                _chPeakSetAt[index] = now;
+            }
+            else
+            {
+                if ((now - _chPeakSetAt[index]).TotalSeconds >= PeakHoldSeconds)
+                {
+                    var dt = Math.Max(0.0, (now - _chLastAt[index]).TotalSeconds);
+                    current = Math.Max(percent, current - dt * PeakDecayPerSecond);
+                    if (current <= percent)
+                    {
+                        current = percent;
+                        _chPeakSetAt[index] = now;
+                    }
+                }
+            }
+
+            _chPeaks[index] = current;
+            _chLastAt[index] = now;
+            return Math.Round(current, 1);
+        }
+    }
+
     private void PublishCurrentState()
     {
         var unit = GetString("unit", "%");
         var showPeak = GetBool("showPeak", true);
         var showSetpoint = GetBool("showSetpoint", true);
+        var configuredTag = GetString("tag", "").Trim();
 
         object payload;
         lock (_stateLock)
@@ -247,78 +371,36 @@ public sealed class VuMeterNode : NodeBase
             payload = new
             {
                 level = _level,
-                left = _left,
-                right = _right,
                 peak = _peak,
                 db = _db,
                 raw = _raw,
                 unit,
-                source = _source,
+                tag = string.IsNullOrEmpty(_tag) ? configuredTag : _tag,
+                source = string.IsNullOrEmpty(_source) ? ExtractDisplayLabel(configuredTag) : _source,
+                layout = _layout,
+                channels = _channels.Select(c => new
+                {
+                    rms = c.Rms,
+                    peak = c.Peak,
+                    inPeak = c.InPeak,
+                    hold = c.Hold,
+                    label = c.Label,
+                }).ToArray(),
                 setpoint = _setpoint,
-                setpointRaw = _setpointRaw,
+                setpointText = _setpointText,
                 showPeak,
                 showSetpoint,
-                seenSources = _seenSources.ToArray(),
+                seenTags = _seenTags.ToArray(),
             };
         }
 
         PublishWidgetState(payload);
     }
 
-    private double UpdatePeakHold(double percent)
+    private static string ExtractDisplayLabel(string tag)
     {
-        var now = DateTimeOffset.UtcNow;
-        lock (_stateLock)
-        {
-            if (percent >= _peak)
-            {
-                _peak = percent;
-                _peakSetAt = now;
-                _lastUpdateAt = now;
-            }
-            else
-            {
-                var holdElapsed = (now - _peakSetAt).TotalSeconds;
-                if (holdElapsed >= PeakHoldSeconds)
-                {
-                    var dt = Math.Max(0.0, (now - _lastUpdateAt).TotalSeconds);
-                    _peak = Math.Max(percent, _peak - dt * PeakDecayPerSecond);
-                    if (_peak <= percent)
-                    {
-                        _peak = percent;
-                        _peakSetAt = now;
-                    }
-                }
-
-                _lastUpdateAt = now;
-            }
-
-            return Math.Round(_peak, 1);
-        }
-    }
-
-    private static bool MatchesFilter(string filter, string? inputName, string? topic)
-    {
-        if (!string.IsNullOrEmpty(inputName) && inputName.Contains(filter, StringComparison.OrdinalIgnoreCase))
-            return true;
-        if (!string.IsNullOrEmpty(topic) && topic.Contains(filter, StringComparison.OrdinalIgnoreCase))
-            return true;
-        return false;
-    }
-
-    private static string? TryGetStringProperty(Dictionary<string, object?> props, string key)
-    {
-        if (!props.TryGetValue(key, out var raw) || raw is null)
-            return null;
-        return raw as string ?? raw.ToString();
-    }
-
-    private static bool TryGetDoubleProperty(Dictionary<string, object?> props, string key, out double value)
-    {
-        if (props.TryGetValue(key, out var raw))
-            return NumericPayloadHelper.TryExtractDouble(raw, out value);
-
-        value = 0;
-        return false;
+        if (string.IsNullOrWhiteSpace(tag)) return string.Empty;
+        var slash = tag.LastIndexOf('/');
+        return slash >= 0 ? tag[(slash + 1)..] : tag;
     }
 }

@@ -574,7 +574,7 @@ internal static class ChatScriptAndMonitorTests
         Assert.Equal(1, emittedCount);
         Assert.Equal(42.0, lastWidget.GetProperty("level").GetDouble());
         Assert.Equal(75.0, lastWidget.GetProperty("setpoint").GetDouble());
-        Assert.Equal(75.0, lastWidget.GetProperty("setpointRaw").GetDouble());
+        Assert.Equal("75%", lastWidget.GetProperty("setpointText").GetString());
 
         await vu.OnInputAsync("in", new FlowMessage { Payload = 58.0 }, default);
         Assert.Equal(2, emittedCount);

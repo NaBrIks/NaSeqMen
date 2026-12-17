@@ -1410,13 +1410,41 @@ html, body, #app {
   gap: 4px;
 }
 
+.vu-track-slot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.vu-ch-lbl {
+  display: none;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: #94a3b8;
+  min-width: 18px;
+  text-align: center;
+}
+
+.vu-tracks.has-ch-labels .vu-ch-lbl {
+  display: inline-block;
+}
+
 .vu-track {
   position: relative;
+  flex: 1 1 auto;
   height: 9px;
   border-radius: 3px;
   background: linear-gradient(90deg, #14532d 0%, #14532d 66.7%, #713f12 66.7%, #713f12 85%, #7f1d1d 85%, #7f1d1d 100%);
   border: 1px solid #2b303a;
   overflow: hidden;
+}
+
+.vu-inst {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(74, 222, 128, 0.48) 0%, rgba(74, 222, 128, 0.48) 66.7%, rgba(250, 204, 21, 0.48) 66.7%, rgba(250, 204, 21, 0.48) 85%, rgba(248, 113, 113, 0.52) 85%, rgba(248, 113, 113, 0.52) 100%);
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 0.04s linear;
 }
 
 .vu-fill {
@@ -1425,6 +1453,15 @@ html, body, #app {
   background: linear-gradient(90deg, #22c55e 0%, #22c55e 66.7%, #eab308 66.7%, #eab308 85%, #ef4444 85%, #ef4444 100%);
   clip-path: inset(0 100% 0 0);
   transition: clip-path 0.04s linear;
+}
+
+.vu-inpeak {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.45);
+  z-index: 1;
 }
 
 .vu-peak {
@@ -1553,10 +1590,28 @@ html, body, #app {
   gap: 5px;
 }
 
+.node-widget-vu-meter.is-vertical .vu-track-slot {
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  gap: 2px;
+}
+
+.node-widget-vu-meter.is-vertical .vu-ch-lbl {
+  min-width: 0;
+  flex-shrink: 0;
+}
+
 .node-widget-vu-meter.is-vertical .vu-track {
   width: 11px;
+  flex: 1 1 auto;
   height: 100%;
   background: linear-gradient(0deg, #14532d 0%, #14532d 66.7%, #713f12 66.7%, #713f12 85%, #7f1d1d 85%, #7f1d1d 100%);
+}
+
+.node-widget-vu-meter.is-vertical .vu-inst {
+  background: linear-gradient(0deg, rgba(74, 222, 128, 0.48) 0%, rgba(74, 222, 128, 0.48) 66.7%, rgba(250, 204, 21, 0.48) 66.7%, rgba(250, 204, 21, 0.48) 85%, rgba(248, 113, 113, 0.52) 85%, rgba(248, 113, 113, 0.52) 100%);
+  clip-path: inset(100% 0 0 0);
 }
 
 .node-widget-vu-meter.is-vertical .vu-fill {
@@ -1564,6 +1619,62 @@ html, body, #app {
   background: linear-gradient(0deg, #22c55e 0%, #22c55e 66.7%, #eab308 66.7%, #eab308 85%, #ef4444 85%, #ef4444 100%);
   clip-path: inset(100% 0 0 0);
   transition: clip-path 0.04s linear;
+}
+
+.node-widget-vu-meter.is-vertical .vu-inpeak {
+  top: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 1px;
+}
+
+/* Circular Surround Radar VU Mode */
+.vu-radar-wrap {
+  display: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.vu-radar-svg {
+  width: 100%;
+  height: 100%;
+  max-width: 140px;
+  max-height: 140px;
+}
+
+.vu-radar-lbl {
+  fill: #94a3b8;
+  font-family: var(--font-mono);
+  font-size: 5px;
+  font-weight: 600;
+}
+
+.node-widget-vu-meter.is-radar {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.node-widget-vu-meter.is-radar .vu-meter-body {
+  flex: 1 1 auto;
+  min-height: 80px;
+  align-items: center;
+  justify-content: center;
+}
+
+.node-widget-vu-meter.is-radar .vu-tracks,
+.node-widget-vu-meter.is-radar .vu-scale {
+  display: none;
+}
+
+.node-widget-vu-meter.is-radar .vu-radar-wrap {
+  display: flex;
 }
 
 .node-widget-vu-meter.is-vertical .vu-peak {

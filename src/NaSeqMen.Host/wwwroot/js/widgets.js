@@ -8,7 +8,7 @@ const NodeWidgets = {
     this._catalog = Array.isArray(catalog) ? catalog : null;
   },
 
-  getVuSourceSuggestions(node, getWidgetStateFn = null) {
+  getAvailableTagOptions(node, getWidgetStateFn = null) {
     if (!node) return [];
     const readState = (id) => {
       if (typeof getWidgetStateFn === "function") {
@@ -21,31 +21,70 @@ const NodeWidgets = {
       return host?._lastState || null;
     };
 
-    const suggestions = [];
-    const seen = new Set();
-    const addCand = (s) => {
-      const v = String(s || "").trim();
-      if (v && !seen.has(v)) {
-        seen.add(v);
-        suggestions.push(v);
-      }
+    const role = node.typeId;
+    const result = [];
+    const seenKeys = new Set();
+    const pushOpt = (tag, field, display) => {
+      const k = `${tag}||${field || ""}`;
+      if (!tag || seenKeys.has(k)) return;
+      seenKeys.add(k);
+      result.push({ tag, field: field || "", display: display || tag });
     };
 
+    const neighborIds = new Set();
     for (const flow of this._workspace?.flows || []) {
       for (const edge of flow.edges || []) {
-        if (edge.toNodeId === node.id) {
-          const upState = readState(edge.fromNodeId);
-          for (const s of (upState?.availableSources || upState?.inputs || [])) {
-            addCand(s);
+        if (edge.toNodeId === node.id) neighborIds.add(edge.fromNodeId);
+        if (edge.fromNodeId === node.id) neighborIds.add(edge.toNodeId);
+      }
+    }
+
+    for (const nid of neighborIds) {
+      const st = readState(nid);
+      const catalog = Array.isArray(st?.tagCatalog) ? st.tagCatalog : [];
+      for (const desc of catalog) {
+        if (!desc?.tag) continue;
+        const fields = Array.isArray(desc.fields) ? desc.fields : [];
+        const label = desc.label && desc.label !== desc.tag ? `${desc.label} (${desc.tag})` : desc.tag;
+
+        if (role === "controls.vu-meter") {
+          const ok = fields.length === 0 || fields.some((f) => {
+            const k = String(f.kind || "").toLowerCase();
+            return k === "audiometer" || k === "number";
+          });
+          if (ok) pushOpt(desc.tag, "", label);
+        } else if (role === "controls.slider") {
+          const writable = fields.filter((f) => {
+            const k = String(f.kind || "").toLowerCase();
+            const acc = String(f.access || "").toLowerCase();
+            return k === "number" && (acc.includes("write") || f.access === 2 || f.access === 3);
+          });
+          for (const f of writable) {
+            const disp = writable.length > 1 ? `${desc.label || desc.tag} · ${f.name} (${desc.tag})` : label;
+            pushOpt(desc.tag, f.name, disp);
+          }
+        } else if (role === "controls.button") {
+          const writable = fields.filter((f) => {
+            const k = String(f.kind || "").toLowerCase();
+            const acc = String(f.access || "").toLowerCase();
+            return (k === "bool" || k === "trigger" || k === "text")
+              && (acc.includes("write") || f.access === 2 || f.access === 3);
+          });
+          for (const f of writable) {
+            const disp = writable.length > 1 ? `${desc.label || desc.tag} · ${f.name} (${desc.tag})` : label;
+            pushOpt(desc.tag, f.name, disp);
           }
         }
       }
     }
+
     const selfState = readState(node.id);
-    for (const s of (selfState?.seenSources || [])) {
-      addCand(s);
+    for (const s of (selfState?.seenTags || [])) {
+      if (!result.some((r) => r.tag === s)) {
+        pushOpt(s, "", s);
+      }
     }
-    return suggestions;
+    return result;
   },
 
   getViewVariants(node, desc) {
@@ -54,6 +93,7 @@ const NodeWidgets = {
       return [
         { id: "horizontal", label: t("vu.horizontal") },
         { id: "vertical", label: t("vu.vertical") },
+        { id: "radar", label: t("vu.radar") },
       ];
     }
     if (kind === "slider") {
@@ -84,6 +124,7 @@ const NodeWidgets = {
     if (rawView && rawView !== "auto") {
       host.dataset.viewOverride = rawView;
       if (rawView === "vertical") host.classList.add("is-vertical");
+      if (rawView === "radar") host.classList.add("is-radar");
     }
     host._node = node;
     host._interactFn = interactFn;
@@ -211,6 +252,7 @@ const NodeWidgets = {
   _buildVuMeter(host, node, opts = {}) {
     const unit = node.parameters?.unit ?? "%";
     if (opts.view === "vertical") host.classList.add("is-vertical");
+    if (opts.view === "radar") host.classList.add("is-radar");
     const ticks = [0, -6, -12, -18, -24, -30, -36, -42, -48, -54, -60];
     const scaleHtml = ticks.map((db, idx) => {
       const pct = ((db + 60) / 60) * 100;
@@ -226,13 +268,138 @@ const NodeWidgets = {
       </div>
       <div class="vu-meter-body">
         <div class="vu-tracks">
-          <div class="vu-track"><div class="vu-fill vu-left"></div><div class="vu-peak" style="display:none"></div></div>
-          <div class="vu-track"><div class="vu-fill vu-right"></div><div class="vu-peak vu-peak-r" style="display:none"></div></div>
           <div class="vu-setpoint" style="display:none"></div>
         </div>
         <div class="vu-scale">${scaleHtml}</div>
+        <div class="vu-radar-wrap"><svg class="vu-radar-svg" viewBox="0 0 100 100" aria-hidden="true"></svg></div>
       </div>
     `;
+    this._syncVuTracks(host.querySelector(".vu-tracks"), 2, false);
+  },
+
+  _syncVuTracks(tracksEl, count, showLabels) {
+    if (!tracksEl) return;
+    const spEl = tracksEl.querySelector(".vu-setpoint");
+    if (tracksEl._vuCount !== count) {
+      tracksEl.querySelectorAll(".vu-track-slot").forEach((el) => el.remove());
+      for (let i = 0; i < count; i++) {
+        const slot = document.createElement("div");
+        slot.className = "vu-track-slot";
+        const track = document.createElement("div");
+        track.className = "vu-track";
+        track.innerHTML = `<div class="vu-inst"></div><div class="vu-fill"></div><div class="vu-inpeak" style="display:none"></div><div class="vu-peak" style="display:none"></div>`;
+        const lbl = document.createElement("span");
+        lbl.className = "vu-ch-lbl";
+        slot.append(track, lbl);
+        tracksEl.insertBefore(slot, spEl || null);
+      }
+      tracksEl._vuCount = count;
+    }
+    tracksEl.classList.toggle("has-ch-labels", Boolean(showLabels));
+  },
+
+  _getSurroundAzimuths(count, layout) {
+    if (count === 1) return [0];
+    if (count === 2) return [-30, 30];
+    if (count === 3) return [-30, 30, 0];
+    if (count === 4) return [-45, 45, -135, 135];
+    if (count === 6 || layout === "surround51") return [-30, 30, 0, null, -110, 110];
+    if (count === 8 || layout === "surround71") return [-30, 30, 0, null, -140, 140, -90, 90];
+    return Array.from({ length: count }, (_, i) => (i * 360) / count);
+  },
+
+  _updateVuRadar(host, channels, layout) {
+    const svg = host.querySelector(".vu-radar-svg");
+    if (!svg) return;
+    const count = channels.length;
+    const sig = `${count}:${layout || ""}`;
+    const angles = this._getSurroundAzimuths(count, layout);
+
+    if (svg._radarSig !== sig) {
+      svg._radarSig = sig;
+      const ns = "http://www.w3.org/2000/svg";
+      svg.replaceChildren();
+
+      for (const ring of [
+        { r: 44, stroke: "rgba(239,68,68,0.4)" },
+        { r: 38, stroke: "rgba(234,179,8,0.38)" },
+        { r: 30, stroke: "rgba(34,197,94,0.35)" },
+        { r: 18, stroke: "rgba(148,163,184,0.22)" },
+      ]) {
+        const c = document.createElementNS(ns, "circle");
+        c.setAttribute("cx", "50");
+        c.setAttribute("cy", "50");
+        c.setAttribute("r", String(ring.r));
+        c.setAttribute("fill", "none");
+        c.setAttribute("stroke", ring.stroke);
+        c.setAttribute("stroke-width", "0.8");
+        svg.appendChild(c);
+      }
+
+      const nodes = [];
+      for (let i = 0; i < count; i++) {
+        const deg = angles[i];
+        const ch = channels[i];
+        const g = document.createElementNS(ns, "g");
+        if (deg === null) {
+          const lfe = document.createElementNS(ns, "circle");
+          lfe.setAttribute("cx", "50");
+          lfe.setAttribute("cy", "50");
+          lfe.setAttribute("r", "4");
+          lfe.setAttribute("class", "vu-radar-lfe");
+          g.appendChild(lfe);
+          svg.appendChild(g);
+          nodes.push({ isLfe: true, el: lfe });
+        } else {
+          const rad = (deg - 90) * (Math.PI / 180);
+          const bgLine = document.createElementNS(ns, "line");
+          bgLine.setAttribute("x1", "50");
+          bgLine.setAttribute("y1", "50");
+          bgLine.setAttribute("x2", (50 + Math.cos(rad) * 44).toFixed(1));
+          bgLine.setAttribute("y2", (50 + Math.sin(rad) * 44).toFixed(1));
+          bgLine.setAttribute("stroke", "rgba(148,163,184,0.18)");
+          bgLine.setAttribute("stroke-width", "1");
+
+          const sector = document.createElementNS(ns, "path");
+          sector.setAttribute("fill-opacity", "0.78");
+          const lbl = document.createElementNS(ns, "text");
+          lbl.setAttribute("x", (50 + Math.cos(rad) * 47.5).toFixed(1));
+          lbl.setAttribute("y", (50 + Math.sin(rad) * 47.5 + 1.5).toFixed(1));
+          lbl.setAttribute("text-anchor", "middle");
+          lbl.setAttribute("class", "vu-radar-lbl");
+          lbl.textContent = ch?.label || String(i + 1);
+
+          g.append(bgLine, sector, lbl);
+          svg.appendChild(g);
+          nodes.push({ isLfe: false, deg, el: sector });
+        }
+      }
+      svg._radarNodes = nodes;
+    }
+
+    const nodes = svg._radarNodes || [];
+    const halfSpan = count <= 2 ? 22 : (count <= 4 ? 18 : Math.max(10, Math.min(20, 150 / count)));
+    for (let i = 0; i < count; i++) {
+      const ch = channels[i];
+      const n = nodes[i];
+      if (!ch || !n) continue;
+      const pct = Math.max(0, Math.min(100, Number(ch.peak ?? ch.rms ?? 0)));
+      const color = pct >= 85 ? "#ef4444" : (pct >= 66.7 ? "#eab308" : "#22c55e");
+      if (n.isLfe) {
+        n.el.setAttribute("r", (3 + (pct / 100) * 11).toFixed(1));
+        n.el.setAttribute("fill", color);
+      } else {
+        const radius = 5 + (pct / 100) * 39;
+        const a1 = (n.deg - halfSpan - 90) * (Math.PI / 180);
+        const a2 = (n.deg + halfSpan - 90) * (Math.PI / 180);
+        const x1 = (50 + Math.cos(a1) * radius).toFixed(2);
+        const y1 = (50 + Math.sin(a1) * radius).toFixed(2);
+        const x2 = (50 + Math.cos(a2) * radius).toFixed(2);
+        const y2 = (50 + Math.sin(a2) * radius).toFixed(2);
+        n.el.setAttribute("d", `M50,50 L${x1},${y1} A${radius.toFixed(1)},${radius.toFixed(1)} 0 0,1 ${x2},${y2} Z`);
+        n.el.setAttribute("fill", color);
+      }
+    }
   },
 
   _buildObsStatus(host, node, interactFn) {
@@ -1360,6 +1527,7 @@ const NodeWidgets = {
       if (normalized) el.dataset.viewOverride = normalized;
       else delete el.dataset.viewOverride;
       el.classList.toggle("is-vertical", normalized === "vertical");
+      el.classList.toggle("is-radar", normalized === "radar");
       if (el._lastState && el.dataset.widgetNodeId) {
         this._applyStateToHost(el, el.dataset.widgetNodeId, el._lastState);
       }
@@ -1401,47 +1569,79 @@ const NodeWidgets = {
         readout.textContent = `${state.value}${state.unit ?? ""}`;
       }
     } else if (kind === "vu-meter") {
-      const isVert = host.dataset.viewOverride === "vertical";
+      const viewMode = host.dataset.viewOverride || "";
+      const isVert = viewMode === "vertical";
+      const isRadar = viewMode === "radar";
       host.classList.toggle("is-vertical", isVert);
+      host.classList.toggle("is-radar", isRadar);
 
-      const left = Math.max(0, Math.min(100, Number(state.left ?? state.level ?? 0)));
-      const right = Math.max(0, Math.min(100, Number(state.right ?? state.level ?? 0)));
-      const peak = Math.max(0, Math.min(100, Number(state.peak ?? left)));
+      const fallbackVal = Math.max(0, Math.min(100, Number(state.level ?? 0)));
+      const fallbackHold = Math.max(0, Math.min(100, Number(state.peak ?? fallbackVal)));
+      const channels = Array.isArray(state.channels) && state.channels.length > 0
+        ? state.channels
+        : [
+            { rms: fallbackVal, peak: fallbackVal, inPeak: 0, hold: fallbackHold, label: "L" },
+            { rms: fallbackVal, peak: fallbackVal, inPeak: 0, hold: fallbackHold, label: "R" },
+          ];
+
       const showPeak = state.showPeak !== false;
       const hasSetpoint = state.setpoint !== null && state.setpoint !== undefined && state.showSetpoint !== false;
       const sp = hasSetpoint ? Math.max(0, Math.min(100, Number(state.setpoint))) : 0;
 
-      const fillL = host.querySelector(".vu-left");
-      const fillR = host.querySelector(".vu-right");
-      const peakL = host.querySelector(".vu-peak");
-      const peakR = host.querySelector(".vu-peak-r");
-      const spEl = host.querySelector(".vu-setpoint");
+      const tracksEl = host.querySelector(".vu-tracks");
+      if (isRadar) {
+        this._updateVuRadar(host, channels, state.layout || "");
+      } else if (tracksEl) {
+        this._syncVuTracks(tracksEl, channels.length, channels.length > 2);
+        const slots = tracksEl.querySelectorAll(".vu-track-slot");
+        for (let i = 0; i < channels.length; i++) {
+          const ch = channels[i];
+          const slot = slots[i];
+          if (!slot) continue;
+          const rms = Math.max(0, Math.min(100, Number(ch.rms ?? ch.peak ?? 0)));
+          const inst = Math.max(rms, Math.max(0, Math.min(100, Number(ch.peak ?? rms))));
+          const hold = Math.max(0, Math.min(100, Number(ch.hold ?? inst)));
+          const inPk = Math.max(0, Math.min(100, Number(ch.inPeak ?? 0)));
+          const peakColor = hold >= 85 ? "#ef4444" : (hold >= 66.7 ? "#eab308" : "#4ade80");
+
+          const fillEl = slot.querySelector(".vu-fill");
+          const instEl = slot.querySelector(".vu-inst");
+          const peakEl = slot.querySelector(".vu-peak");
+          const inPkEl = slot.querySelector(".vu-inpeak");
+          const chLblEl = slot.querySelector(".vu-ch-lbl");
+
+          if (isVert) {
+            if (fillEl) fillEl.style.clipPath = `inset(${100 - rms}% 0 0 0)`;
+            if (instEl) instEl.style.clipPath = `inset(${100 - inst}% 0 0 0)`;
+            if (peakEl) { peakEl.style.bottom = `${hold}%`; peakEl.style.left = ""; peakEl.style.background = peakColor; peakEl.style.display = showPeak && hold > 0 ? "" : "none"; }
+            if (inPkEl) { inPkEl.style.bottom = `${inPk}%`; inPkEl.style.left = ""; inPkEl.style.display = inPk > 1 ? "" : "none"; }
+          } else {
+            if (fillEl) fillEl.style.clipPath = `inset(0 ${100 - rms}% 0 0)`;
+            if (instEl) instEl.style.clipPath = `inset(0 ${100 - inst}% 0 0)`;
+            if (peakEl) { peakEl.style.left = `${hold}%`; peakEl.style.bottom = ""; peakEl.style.background = peakColor; peakEl.style.display = showPeak && hold > 0 ? "" : "none"; }
+            if (inPkEl) { inPkEl.style.left = `${inPk}%`; inPkEl.style.bottom = ""; inPkEl.style.display = inPk > 1 ? "" : "none"; }
+          }
+          if (chLblEl) chLblEl.textContent = ch.label || String(i + 1);
+        }
+
+        const spEl = tracksEl.querySelector(".vu-setpoint");
+        if (spEl) {
+          spEl.style.display = hasSetpoint ? "" : "none";
+          if (isVert) { spEl.style.bottom = `${sp}%`; spEl.style.left = ""; }
+          else { spEl.style.left = `${sp}%`; spEl.style.bottom = ""; }
+        }
+      }
+
       const spBadge = host.querySelector(".vu-sp-badge");
       const srcEl = host.querySelector(".vu-source");
       const readEl = host.querySelector(".vu-readout");
-
-      const peakColor = peak >= 85 ? "#ef4444" : (peak >= 66.7 ? "#eab308" : "#4ade80");
-      if (isVert) {
-        if (fillL) { fillL.style.clipPath = `inset(${100 - left}% 0 0 0)`; fillL.style.width = ""; fillL.style.height = ""; }
-        if (fillR) { fillR.style.clipPath = `inset(${100 - right}% 0 0 0)`; fillR.style.width = ""; fillR.style.height = ""; }
-        if (peakL) { peakL.style.bottom = `${peak}%`; peakL.style.left = ""; peakL.style.background = peakColor; peakL.style.display = showPeak && peak > 0 ? "" : "none"; }
-        if (peakR) { peakR.style.bottom = `${peak}%`; peakR.style.left = ""; peakR.style.background = peakColor; peakR.style.display = showPeak && peak > 0 ? "" : "none"; }
-        if (spEl) { spEl.style.display = hasSetpoint ? "" : "none"; spEl.style.bottom = `${sp}%`; spEl.style.left = ""; }
-      } else {
-        if (fillL) { fillL.style.clipPath = `inset(0 ${100 - left}% 0 0)`; fillL.style.width = ""; fillL.style.height = ""; }
-        if (fillR) { fillR.style.clipPath = `inset(0 ${100 - right}% 0 0)`; fillR.style.width = ""; fillR.style.height = ""; }
-        if (peakL) { peakL.style.left = `${peak}%`; peakL.style.bottom = ""; peakL.style.background = peakColor; peakL.style.display = showPeak && peak > 0 ? "" : "none"; }
-        if (peakR) { peakR.style.left = `${peak}%`; peakR.style.bottom = ""; peakR.style.background = peakColor; peakR.style.display = showPeak && peak > 0 ? "" : "none"; }
-        if (spEl) { spEl.style.display = hasSetpoint ? "" : "none"; spEl.style.left = `${sp}%`; spEl.style.bottom = ""; }
-      }
       if (spBadge) {
         spBadge.style.display = hasSetpoint ? "" : "none";
         if (hasSetpoint) {
-          const spRaw = state.setpointRaw ?? sp;
-          spBadge.textContent = `⌖ ${spRaw}${state.unit ?? "%"}`;
+          spBadge.textContent = `⌖ ${state.setpointText || (sp + (state.unit ?? "%"))}`;
         }
       }
-      if (srcEl) srcEl.textContent = state.source || "Signal";
+      if (srcEl) srcEl.textContent = state.source || state.tag || "Signal";
       if (readEl) {
         readEl.textContent = state.db !== null && state.db !== undefined
           ? `${Number(state.db).toFixed(1)} dB`

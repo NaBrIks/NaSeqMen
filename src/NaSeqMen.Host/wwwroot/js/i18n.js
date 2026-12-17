@@ -208,6 +208,9 @@ const I18N = {
     "ovgrid.tipShift": "Shift + Wheel: ±10 step",
     "ovgrid.tipUnits": "Units: fr, px, %, em, rem, vw/vh/dvh, cqw, cm/mm/pt, auto, min/max-content, CSS",
     "ovgrid.trackSizeTip": "CSS Grid track size (e.g. 1fr, 2fr, 85px, auto, minmax(80px,1fr))",
+    "vu.radar": "Circular (Surround)",
+    "tag.firstInFrame": "(First in frame)",
+    "tag.custom": "Custom tag…",
   },
   ru: {
     "status.connected": "Подключено",
@@ -418,6 +421,9 @@ const I18N = {
     "ovgrid.tipShift": "Shift + колесо: ±10 шагов",
     "ovgrid.tipUnits": "Единицы: fr, px, %, em, rem, vw/vh/dvh, cqw, cm/mm/pt, auto, min/max-content, CSS",
     "ovgrid.trackSizeTip": "CSS-размер трека (например: 1fr, 2fr, 85px, auto, minmax(80px,1fr))",
+    "vu.radar": "Круговая (Surround)",
+    "tag.firstInFrame": "(Первый в кадре)",
+    "tag.custom": "Свой тэг…",
   },
 };
 
