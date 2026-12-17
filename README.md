@@ -117,7 +117,7 @@ All basic input, virtual controls, OBS Studio, Windows filters, and C# scripts w
 
 Open [NaSeqMen.semaps](NaSeqMen.semaps) in SeMaps to explore the application components and how Interception handles input and reconnects devices. The diagrams link to the corresponding source files.
 
-See the [NaFlexDeck integration plan (Russian)](docs/plans/naflexdeck-integration.ru.md) for the proposed panel protocol and graph integration.
+See the [NaFlexDeck integration plan](docs/plans/PLAN_20261209_plugins_naflexdeck-integration.md) ([RU](docs/plans/PLAN_20261209_plugins_naflexdeck-integration.ru.md)) for the proposed panel protocol and graph integration.
 
 ```text
 src/
@@ -156,9 +156,10 @@ dotnet run --project src\NaSeqMen.Tests\NaSeqMen.Tests.csproj
 
 Covers hardware HWID resolution across USB slot changes, loop-back chord suppression & atomic modifier replay, `Input Probe` failsafes, mock OBS WebSocket v5 auth & VU meters, Roslyn C# script isolation, dynamic `PluginLoader` discovery, and hybrid EN/RU + third-party localization/docs fallback.
 
-### Releases & Packaging
+### Documentation & Releases
 
-Release versioning, self-contained Portable ZIP / Inno Setup packaging, and GitHub Actions CI/Release rules are documented in [docs/releasing.md](docs/releasing.md).
+- Full architecture, localization, UI standards, ADRs, and development plans: **[Documentation Index](docs/README.md)**
+- Release versioning, self-contained Portable ZIP / Inno Setup packaging, and GitHub Actions CI/Release rules: [docs/readme_releasing.md](docs/readme_releasing.md)
 
 ---
 

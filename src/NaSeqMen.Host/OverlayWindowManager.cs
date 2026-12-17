@@ -46,7 +46,8 @@ internal sealed class OverlayWindowManager : IDisposable
         int Left = -1,
         int Top = -1,
         int Width = 640,
-        int Height = 380);
+        int Height = 380,
+        int Dpi = 0);
 
     private sealed record OverlayStoreFile(
         int Version = 2,
@@ -493,23 +494,43 @@ internal sealed class OverlayWindowManager : IDisposable
             return;
 
         var saved = inst.Settings;
-        var w = Math.Clamp(saved.Width, 240, 2400);
-        var h = Math.Clamp(saved.Height, 120, 1800);
-        var savedRect = new Rectangle(saved.Left, saved.Top, w, h);
+        var rawW = Math.Clamp(saved.Width, 180, 7680);
+        var rawH = Math.Clamp(saved.Height, 100, 4320);
+        var rawRect = new Rectangle(saved.Left, saved.Top, rawW, rawH);
         var hasSavedPos = !(saved.Left == -1 && saved.Top == -1)
             && saved.Left != int.MinValue
             && saved.Top != int.MinValue
-            && IsBoundsVisibleOnAnyScreen(savedRect);
+            && IsBoundsVisibleOnAnyScreen(rawRect);
 
         var primaryWa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
-        var offset = (cascadeIndex * 36) % 240;
-        var targetBounds = hasSavedPos
-            ? savedRect
-            : new Rectangle(
-                Math.Max(primaryWa.Left, primaryWa.Right - w - 20 - offset),
-                Math.Max(primaryWa.Top, primaryWa.Bottom - h - 20 - offset),
+        var targetDpi = hasSavedPos ? GetMonitorDpiForRect(rawRect) : GetMonitorDpiForRect(primaryWa);
+        var minW = Math.Max(180, (int)Math.Round(240.0 * targetDpi / 96.0));
+        var minH = Math.Max(100, (int)Math.Round(120.0 * targetDpi / 96.0));
+
+        Rectangle targetBounds;
+        if (hasSavedPos)
+        {
+            var scaleRatio = saved.Dpi > 0 && saved.Dpi != targetDpi
+                ? (double)targetDpi / saved.Dpi
+                : 1.0;
+            var w = Math.Clamp((int)Math.Round(rawW * scaleRatio), minW, 7680);
+            var h = Math.Clamp((int)Math.Round(rawH * scaleRatio), minH, 4320);
+            targetBounds = new Rectangle(saved.Left, saved.Top, w, h);
+        }
+        else
+        {
+            var w = Math.Clamp((int)Math.Round(640.0 * targetDpi / 96.0), minW, 7680);
+            var h = Math.Clamp((int)Math.Round(380.0 * targetDpi / 96.0), minH, 4320);
+            var margin = (int)Math.Round(20.0 * targetDpi / 96.0);
+            var cascadeSpan = Math.Max(1, (int)Math.Round(240.0 * targetDpi / 96.0));
+            var step = (int)Math.Round(36.0 * targetDpi / 96.0);
+            var offset = (cascadeIndex * step) % cascadeSpan;
+            targetBounds = new Rectangle(
+                Math.Max(primaryWa.Left, primaryWa.Right - w - margin - offset),
+                Math.Max(primaryWa.Top, primaryWa.Bottom - h - margin - offset),
                 w,
                 h);
+        }
 
         var form = new OverlayForm
         {
@@ -520,15 +541,9 @@ internal sealed class OverlayWindowManager : IDisposable
             AutoScaleMode = AutoScaleMode.None,
             StartPosition = FormStartPosition.Manual,
             BackColor = Color.FromArgb(18, 21, 27),
-            MinimumSize = new Size(240, 120),
+            MinimumSize = new Size(minW, minH),
+            SuppressDpiResize = true,
             Bounds = targetBounds,
-        };
-
-        var createdUtc = DateTime.UtcNow;
-        form.Shown += (_, _) =>
-        {
-            if (form.Bounds != targetBounds && (DateTime.UtcNow - createdUtc).TotalMilliseconds < 800)
-                form.Bounds = targetBounds;
         };
 
         var webView = new WebView2
@@ -537,6 +552,26 @@ internal sealed class OverlayWindowManager : IDisposable
             DefaultBackgroundColor = Color.FromArgb(18, 21, 27),
         };
         form.Controls.Add(webView);
+
+        var createdUtc = DateTime.UtcNow;
+        form.Shown += (_, _) =>
+        {
+            try
+            {
+                if (form.Bounds != targetBounds && (DateTime.UtcNow - createdUtc).TotalMilliseconds < 800)
+                {
+                    form.SuppressDpiResize = true;
+                    form.Bounds = targetBounds;
+                }
+            }
+            finally
+            {
+                form.SuppressDpiResize = false;
+            }
+            if (!webView.IsDisposed)
+                webView.Bounds = form.ClientRectangle;
+            SaveBoundsIfReady(inst, form);
+        };
         form.Layout += (_, _) =>
         {
             if (!webView.IsDisposed)
@@ -546,6 +581,8 @@ internal sealed class OverlayWindowManager : IDisposable
         {
             if (!webView.IsDisposed)
                 webView.Bounds = form.ClientRectangle;
+            if (!form.SuppressDpiResize && (DateTime.UtcNow - createdUtc).TotalMilliseconds > 600)
+                SaveBoundsIfReady(inst, form);
         };
 
         form.FormClosing += (_, e) =>
@@ -728,6 +765,7 @@ internal sealed class OverlayWindowManager : IDisposable
         if (form.WindowState != FormWindowState.Normal || !form.Visible)
             return;
 
+        var dpi = form.DeviceDpi > 0 ? form.DeviceDpi : 96;
         lock (_stateLock)
         {
             inst.Settings = inst.Settings with
@@ -736,6 +774,7 @@ internal sealed class OverlayWindowManager : IDisposable
                 Top = form.Top,
                 Width = form.Width,
                 Height = form.Height,
+                Dpi = dpi,
             };
         }
         SaveSettings();
@@ -855,6 +894,70 @@ internal sealed class OverlayWindowManager : IDisposable
         }, null);
     }
 
+    public static int GetMonitorDpiForPoint(Point pt)
+    {
+        try
+        {
+            var winPt = new NativePoint { X = pt.X, Y = pt.Y };
+            var hMon = MonitorFromPoint(winPt, MonitorDefaultToNearest);
+            if (hMon != nint.Zero && GetDpiForMonitor(hMon, MdtEffectiveDpi, out var dpiX, out _) == 0 && dpiX >= 72)
+                return (int)dpiX;
+        }
+        catch
+        {
+        }
+        return 96;
+    }
+
+    private static int GetMonitorDpiForRect(Rectangle rect)
+    {
+        try
+        {
+            var winRect = new NativeRect
+            {
+                Left = rect.Left,
+                Top = rect.Top,
+                Right = rect.Right,
+                Bottom = rect.Bottom,
+            };
+            var hMon = MonitorFromRect(ref winRect, MonitorDefaultToNearest);
+            if (hMon != nint.Zero && GetDpiForMonitor(hMon, MdtEffectiveDpi, out var dpiX, out _) == 0 && dpiX >= 72)
+                return (int)dpiX;
+        }
+        catch
+        {
+        }
+        return 96;
+    }
+
+    private const uint MonitorDefaultToNearest = 2;
+    private const int MdtEffectiveDpi = 0;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern nint MonitorFromPoint(NativePoint pt, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern nint MonitorFromRect(ref NativeRect lprc, uint dwFlags);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(nint hmonitor, int dpiType, out uint dpiX, out uint dpiY);
+
     private sealed class OverlayForm : Form
     {
         private const int SwShowNoActivate = 4;
@@ -865,16 +968,52 @@ internal sealed class OverlayWindowManager : IDisposable
         private const uint SwpNoMove = 0x0002;
         private const uint SwpNoActivate = 0x0010;
 
+        private bool _nextShowWithoutActivation;
+
+        protected override bool ShowWithoutActivation => _nextShowWithoutActivation;
+
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public bool SuppressDpiResize { get; set; }
+
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            var minW = Math.Max(180, (int)Math.Round(240.0 * e.DeviceDpiNew / 96.0));
+            var minH = Math.Max(100, (int)Math.Round(120.0 * e.DeviceDpiNew / 96.0));
+
+            if (e.DeviceDpiNew < e.DeviceDpiOld)
+                MinimumSize = new Size(minW, minH);
+
+            if (!SuppressDpiResize && e.SuggestedRectangle.Width > 0 && e.SuggestedRectangle.Height > 0)
+                Bounds = e.SuggestedRectangle;
+
+            if (e.DeviceDpiNew >= e.DeviceDpiOld)
+                MinimumSize = new Size(minW, minH);
+
+            base.OnDpiChanged(e);
+        }
+
         public void ShowNoActivate()
         {
-            ShowWindow(Handle, SwShowNoActivate);
-            SetWindowPos(Handle, TopMost ? HwndTopMost : HwndTop, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+            _nextShowWithoutActivation = true;
+            try
+            {
+                if (!Visible)
+                    Show();
+                SetWindowPos(Handle, TopMost ? HwndTopMost : HwndTop, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+            }
+            finally
+            {
+                _nextShowWithoutActivation = false;
+            }
         }
 
         public void BringToForeground()
         {
             if (WindowState == FormWindowState.Minimized)
                 WindowState = FormWindowState.Normal;
+            _nextShowWithoutActivation = false;
+            if (!Visible)
+                Show();
             ShowWindow(Handle, SwShow);
             SetWindowPos(Handle, TopMost ? HwndTopMost : HwndTop, 0, 0, 0, 0, SwpNoMove | SwpNoSize);
             SetForegroundWindow(Handle);

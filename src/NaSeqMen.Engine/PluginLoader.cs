@@ -96,10 +96,11 @@ public static class PluginLoader
 
         protected override Assembly? Load(AssemblyName assemblyName)
         {
-            // Share NaSeqMen.Core, NaSeqMen.Nodes.Scripting, and Roslyn from the default host context
-            // so INodePlugin/INode/FlowMessage and Unity-style rule base types match across plugins.
+            // Share NaSeqMen.Core, NaTagBus, NaSeqMen.Nodes.Scripting, and Roslyn from the default host context
+            // so INodePlugin/INode/FlowMessage/TagFrame and Unity-style rule base types match across plugins.
             var name = assemblyName.Name;
             if (string.Equals(name, CoreAssemblyName, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "NaTagBus", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(name, "NaSeqMen.Nodes.Scripting", StringComparison.OrdinalIgnoreCase) ||
                 (name is not null && name.StartsWith("Microsoft.CodeAnalysis", StringComparison.OrdinalIgnoreCase)))
                 return null;

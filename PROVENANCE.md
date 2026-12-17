@@ -1,6 +1,6 @@
 # Происхождение и зависимости
 
-Дополнение: HTML-оболочка адаптирована из предоставленного владельцем C:\Git\UI.TechnicalShell. Общие CSS, ui-tooltip.js/css, локальный шрифт Tabler и его MIT license перенесены с исходными комментариями в wwwroot/technical-shell. Исходная библиотека не изменяется; исходники предметных приложений LinguaUnlock/SPLA не переносились. Данные API, редактор графа и маршрутизация остаются в NaSeqMen. Порядок интеграции — docs/technical-shell.md.
+Дополнение: HTML-оболочка адаптирована из предоставленного владельцем C:\Git\UI.TechnicalShell. Общие CSS, ui-tooltip.js/css, локальный шрифт Tabler и его MIT license перенесены с исходными комментариями в wwwroot/technical-shell. Исходная библиотека не изменяется; исходники предметных приложений LinguaUnlock/SPLA не переносились. Данные API, редактор графа и маршрутизация остаются в NaSeqMen. Порядок интеграции — [docs/readme_technical_shell.ru.md](docs/readme_technical_shell.ru.md).
 
 Отдельное окно HTML использует официальный NuGet Microsoft.Web.WebView2 1.0.4314.35 и WinForms на .NET 11; WebView2 Runtime — компонент Microsoft, не перелицензируется MIT проекта. Старый WPF-редактор остаётся отдельным проектом.
 

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using NaSeqMen.Core.Messages;
 using NaSeqMen.Core.Nodes;
-using NaSeqMen.Core.Tags;
+using NaTagBus;
 using NaSeqMen.Nodes.Controls;
 
 namespace NaSeqMen.Tests;

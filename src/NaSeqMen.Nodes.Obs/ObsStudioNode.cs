@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using NaSeqMen.Core.Messages;
 using NaSeqMen.Core.Nodes;
-using NaSeqMen.Core.Tags;
+using NaTagBus;
 
 namespace NaSeqMen.Nodes.Obs;
 

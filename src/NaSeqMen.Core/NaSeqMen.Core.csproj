@@ -5,6 +5,6 @@
     <AssemblyName>NaSeqMen.Core</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="System.Formats.Cbor" Version="10.0.15" />
+    <PackageReference Include="NaTagBus" Version="0.1.0" />
   </ItemGroup>
 </Project>

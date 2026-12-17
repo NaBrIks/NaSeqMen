@@ -193,6 +193,13 @@ internal sealed class TrayHost : IDisposable
             return;
         }
 
+        var targetDpi = OverlayWindowManager.GetMonitorDpiForPoint(anchor);
+        if (_miniPanel is not null && !_miniPanel.IsDisposed && _miniPanel.BuiltDpi != targetDpi)
+        {
+            _miniPanel.Dispose();
+            _miniPanel = null;
+        }
+
         if (_miniPanel is null || _miniPanel.IsDisposed)
         {
             _miniPanel = new TrayMiniPanel(
@@ -201,7 +208,8 @@ internal sealed class TrayHost : IDisposable
                 OpenEditor,
                 TogglePauseAsync,
                 _requestExit,
-                () => _miniPanelDeactivatedUtc = DateTime.UtcNow);
+                () => _miniPanelDeactivatedUtc = DateTime.UtcNow,
+                targetDpi);
         }
 
         _miniPanel.RefreshAndShow(anchor);
@@ -260,6 +268,9 @@ internal sealed class TrayHost : IDisposable
         private DateTime? _cursorLeftUtc;
         private bool _hasEnteredBounds;
 
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public int BuiltDpi { get; }
+
         private bool IsRu => _overlay.UiLang == "ru";
 
         public TrayMiniPanel(
@@ -268,7 +279,8 @@ internal sealed class TrayHost : IDisposable
             Action openEditor,
             Func<Task> togglePause,
             Action requestExit,
-            Action onDeactivated)
+            Action onDeactivated,
+            int targetDpi)
         {
             _engine = engine;
             _overlay = overlay;
@@ -297,7 +309,8 @@ internal sealed class TrayHost : IDisposable
             _leaveCheckTimer = new System.Windows.Forms.Timer { Interval = 100 };
             _leaveCheckTimer.Tick += OnLeaveCheckTick;
 
-            _dpiScale = Math.Max(1f, DeviceDpi / 96f);
+            _dpiScale = Math.Max(1f, (targetDpi >= 72 ? targetDpi : DeviceDpi) / 96f);
+            BuiltDpi = targetDpi >= 72 ? targetDpi : DeviceDpi;
             var pad = S(16);
             _panelWidth = S(400);
             _innerWidth = _panelWidth - pad * 2;

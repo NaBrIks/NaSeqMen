@@ -117,7 +117,7 @@ dotnet run --project src\NaSeqMen.Host\NaSeqMen.Host.csproj
 
 Откройте [NaSeqMen.semaps](NaSeqMen.semaps) в SeMaps, чтобы посмотреть компоненты приложения, обработку ввода Interception и переподключение устройств. Блоки схемы ссылаются на соответствующие исходники.
 
-Интеграция с пультом NaFlexDeck описана в [проектном плане](docs/plans/naflexdeck-integration.ru.md).
+Интеграция с пультом NaFlexDeck описана в [проектном плане](docs/plans/PLAN_20261209_plugins_naflexdeck-integration.ru.md) ([EN](docs/plans/PLAN_20261209_plugins_naflexdeck-integration.md)).
 
 ```text
 src/
@@ -156,9 +156,10 @@ dotnet run --project src\NaSeqMen.Tests\NaSeqMen.Tests.csproj
 
 Проверяют распознавание HWID при смене USB-слота, подавление и атомарный возврат модификаторов, защитные таймауты `Input Probe`, интеграцию с mock-сервером OBS WebSocket v5, изоляцию C#-скриптов, динамическую загрузку плагинов и гибридную локализацию/документацию.
 
-### Сборка релизов и упаковка
+### Документация и релизы
 
-Порядок версионирования, сборки self-contained Portable ZIP / установщика Inno Setup и правила CI/CD описаны в [docs/releasing.md](docs/releasing.md).
+- Полное оглавление архитектуры, стандартов UI, локализации, ADR и планов: **[Оглавление документации](docs/README.ru.md)**
+- Порядок версионирования, сборки self-contained Portable ZIP / установщика Inno Setup и правила CI/CD: [docs/readme_releasing.ru.md](docs/readme_releasing.ru.md)
 
 ---
 
