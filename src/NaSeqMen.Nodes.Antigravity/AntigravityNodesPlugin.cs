@@ -12,6 +12,7 @@ public sealed class AntigravityNodesPlugin : INodePlugin
     public IEnumerable<Func<INode>> GetNodeFactories()
     {
         yield return () => new AntigravityChatsNode();
+        yield return () => new ExternalChatAgentNode();
         yield return () => new ChatInboxNode();
         yield return () => new ChatPanelMonitorNode();
     }

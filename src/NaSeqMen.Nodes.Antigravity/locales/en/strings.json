@@ -25,6 +25,48 @@
         }
       }
     },
+    "desktop.chat-agent": {
+      "displayName": "External Chat Agent",
+      "description": "Connects over WebSocket or HTTP (with optional runtime.json discovery) to any external chat agent implementing schemaVersion 1.",
+      "ports": {
+        "read": { "label": "Read list" },
+        "open": { "label": "Open chat" },
+        "stop": { "label": "Stop chat" },
+        "notifications": { "label": "Notifications" }
+      },
+      "parameters": {
+        "runtimeJsonPath": {
+          "label": "Runtime Discovery File",
+          "placeholder": "%LOCALAPPDATA%\\Agent\\runtime.json",
+          "description": "Optional path to a runtime.json file written by the agent (supports %ENV% variables)."
+        },
+        "wsUrl": {
+          "label": "WebSocket URL",
+          "description": "Direct WebSocket endpoint used when runtime.json is absent or omitted."
+        },
+        "httpUrl": {
+          "label": "HTTP Fallback URL",
+          "description": "Optional REST endpoint for snapshot polling / open fallback when WebSocket is unavailable."
+        },
+        "tokenEnv": {
+          "label": "Token Environment Variable",
+          "description": "Optional environment variable containing the Bearer token (overrides token in runtime.json)."
+        },
+        "sourceId": {
+          "label": "Source ID Override",
+          "placeholder": "Auto (from agent)",
+          "description": "Optional explicit source identifier (lowercase letters, digits, '-' or '_')."
+        },
+        "activeOnly": {
+          "label": "Active chats only",
+          "description": "Request only active non-sleeping chats (?activeOnly=true)."
+        },
+        "hideWhenOffline": {
+          "label": "Hide chats when agent is offline",
+          "description": "Clear emitted chats when the agent socket disconnects or runtime.json disappears."
+        }
+      }
+    },
     "desktop.chat-inbox": {
       "displayName": "Desktop Chat Inbox",
       "description": "Combines chat lists from online desktop apps, applies hot-reloadable sorting/filtering rules, and routes open requests.",
@@ -70,6 +112,11 @@
     "antigravity.source_unavailable": "Antigravity data unavailable",
     "antigravity.schema_unsupported": "Antigravity DB schema unsupported",
     "antigravity.rules_compile_error": "Antigravity rule script compile error",
+    "desktop.agent_connected": "{0} online",
+    "desktop.agent_offline": "{0} offline",
+    "desktop.agent_schema_unsupported": "Agent schema version unsupported",
+    "desktop.agent_unconfigured": "Configure runtime.json or endpoint URL",
+    "desktop.invalid_chat_id": "Invalid chat ID",
     "desktop.sources_online": "Online: {0}",
     "desktop.sources_offline": "No chat apps online",
     "desktop.rules_compile_error": "Inbox rule script compile error",

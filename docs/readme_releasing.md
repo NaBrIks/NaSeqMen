@@ -48,7 +48,7 @@ Target platform: **Windows 10 / 11 (x64)** (`SelfContained=true`, `RuntimeIdenti
 | `SHA256SUMS.txt` | SHA-256 checksums for all artifacts | — |
 
 ### Runtime Behavior
-1. **Workspace resolution (`Program.cs`):** explicit `NASEQMEN_WORKSPACE` → repo `local/workspace-v2.json` (when running from source) → `<AppDir>\workspace.json` (`portable.mode`) → `%APPDATA%\NaSeqMen\workspace.json` (plus `%APPDATA%\NaSeqMen\plugins\` and `%APPDATA%\NaSeqMen\locales-override\`).
+1. **Workspace resolution (`Program.cs`):** explicit `NASEQMEN_WORKSPACE` → `<AppDir>\workspace.json` (`portable.mode`) → `%APPDATA%\NaSeqMen\workspace.json` (plus `%APPDATA%\NaSeqMen\plugins\` and `%APPDATA%\NaSeqMen\locales-override\`).
 2. **CLI flags:** `--no-browser` suppresses opening the default browser on startup; `--no-tray` disables the tray icon (for headless/CI smoke checks).
 
 ---

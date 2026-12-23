@@ -1860,8 +1860,15 @@ const NodeWidgets = {
         { key: "all", label: t("cpanel.all"), showAlways: true },
         { key: "codex", label: "Codex", showAlways: true },
         { key: "antigravity", label: "AGY", showAlways: true },
-        { key: "claude", label: "Claude", showAlways: online.has("claude") || (bySource.claude?.total || 0) > 0 },
       ];
+      const extraKeys = [...new Set([...Object.keys(bySource), ...online])]
+        .filter((k) => k && k !== "codex" && k !== "antigravity")
+        .sort();
+      for (const k of extraKeys) {
+        if (online.has(k) || (bySource[k]?.total || 0) > 0) {
+          pills.push({ key: k, label: k === "claude" ? "Claude" : k.toUpperCase(), showAlways: true });
+        }
+      }
       for (const p of pills) {
         if (!p.showAlways) continue;
         const btn = document.createElement("button");

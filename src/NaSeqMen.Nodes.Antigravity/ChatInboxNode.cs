@@ -48,6 +48,7 @@ internal sealed class ChatInboxNode : NodeBase
     private readonly SemaphoreSlim _rebuildSerial = new(1, 1);
     private readonly Dictionary<string, ChatRow[]> _sources = new(StringComparer.Ordinal);
     private readonly Dictionary<string, bool> _online = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _sourceNames = new(StringComparer.Ordinal);
     private readonly ScriptRuleEngine<ChatInboxBehavior> _ruleEngine = new(DefaultRulesScript);
     private readonly Dictionary<string, object?> _scriptState = new(StringComparer.Ordinal);
     private ChatRow[] _ordered = [];
@@ -103,6 +104,7 @@ internal sealed class ChatInboxNode : NodeBase
         {
             _sources.Clear();
             _online.Clear();
+            _sourceNames.Clear();
             _ordered = [];
             _scriptState.Clear();
         }
@@ -133,9 +135,10 @@ internal sealed class ChatInboxNode : NodeBase
 
         if (port == "snapshot")
         {
-            if (message.Properties.GetValueOrDefault("chatSource") is not string source ||
-                source is not ("codex" or "antigravity" or "claude"))
+            if (message.Properties.GetValueOrDefault("chatSource") is not string rawSource ||
+                !IsValidSourceId(rawSource))
                 throw new InvalidDataException("chats.unknown_source");
+            var source = rawSource.Trim();
 
             var rawRows = message.Payload is JsonElement { ValueKind: JsonValueKind.Array } json
                 ? json.Deserialize<ChatRow[]>(ChatRow.JsonOptions) ?? []
@@ -165,11 +168,14 @@ internal sealed class ChatInboxNode : NodeBase
             }
 
             var isOnline = ParseSourceOnline(message.Properties);
+            var sourceName = message.Properties.GetValueOrDefault("sourceName") as string;
 
             lock (_sync)
             {
                 _online[source] = isOnline;
                 _sources[source] = isOnline ? normalized : [];
+                if (!string.IsNullOrWhiteSpace(sourceName))
+                    _sourceNames[source] = sourceName.Trim();
             }
 
             await RebuildAndEmitAsync(message, cancellationToken).ConfigureAwait(false);
@@ -194,6 +200,7 @@ internal sealed class ChatInboxNode : NodeBase
         List<ChatWireRow> candidates;
         string[] onlineKeys;
         Dictionary<string, bool> onlineSnapshot;
+        Dictionary<string, string> sourceNamesSnapshot;
 
         lock (_sync)
         {
@@ -217,6 +224,7 @@ internal sealed class ChatInboxNode : NodeBase
 
             onlineKeys = GetOnlineSourceKeysLocked();
             onlineSnapshot = new Dictionary<string, bool>(_online, StringComparer.Ordinal);
+            sourceNamesSnapshot = new Dictionary<string, string>(_sourceNames, StringComparer.Ordinal);
         }
 
         var behavior = new ChatInboxBehavior();
@@ -257,7 +265,7 @@ internal sealed class ChatInboxNode : NodeBase
 
         var statusText = _ruleEngine.LastCompileError is not null
             ? "desktop.rules_compile_error"
-            : BuildOnlineStatusKey(onlineKeys);
+            : BuildOnlineStatusKey(onlineKeys, sourceNamesSnapshot);
 
         var outgoing = (triggerMessage ?? new FlowMessage()).WithPayload(SerializeList(ordered));
         outgoing.Properties["onlineSources"] = onlineKeys;
@@ -336,17 +344,22 @@ internal sealed class ChatInboxNode : NodeBase
             .OrderBy(k => k, StringComparer.Ordinal)
             .ToArray();
 
-    private static string BuildOnlineStatusKey(string[] onlineKeys)
+    private static bool IsValidSourceId(string? value)
+        => !string.IsNullOrWhiteSpace(value) &&
+           value.Trim() is { Length: >= 1 and <= 16 } trimmed &&
+           trimmed.All(ch => !char.IsControl(ch) && !char.IsWhiteSpace(ch));
+
+    private static string BuildOnlineStatusKey(string[] onlineKeys, Dictionary<string, string> sourceNames)
     {
         if (onlineKeys.Length == 0)
             return "desktop.sources_offline";
 
-        var labels = onlineKeys.Select(static k => k switch
+        var labels = onlineKeys.Select(k => k switch
         {
             "codex" => "Codex",
             "antigravity" => "Antigravity",
             "claude" => "Claude",
-            _ => k,
+            _ => sourceNames.TryGetValue(k, out var name) && !string.IsNullOrWhiteSpace(name) ? name : k.ToUpperInvariant(),
         });
         return "desktop.sources_online|" + string.Join(", ", labels);
     }

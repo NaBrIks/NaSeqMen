@@ -53,6 +53,10 @@
         },
         "profiles": {
           "label": "Application profiles"
+        },
+        "maxNotifications": {
+          "label": "Max notifications",
+          "description": "Maximum number of sorted chats sent to the panel per update (10..500)."
         }
       }
     }
@@ -60,6 +64,7 @@
   "statuses": {
     "naflexdeck.invalidEndpoint": "Enter the panel WebSocket URL",
     "naflexdeck.tokenRequired": "Panel token is missing from the NaSeqMen environment",
+    "naflexdeck.busy": "Panel busy (503: WebSocket slot still held)",
     "naflexdeck.disconnected": "No connection to the panel"
   }
 }

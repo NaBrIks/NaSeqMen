@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.2.0
+
+Major feature release introducing floating WebView2 overlays, the **`NaTagBus`** tag bus with bidirectional OBS v5 sync, desktop AI chat integration (including the universal **`desktop.chat-agent`** protocol), **`NaFlexDeck`** connection hardening, and a unified canonical workspace path.
+
+### What's Changed
+
+- **Floating WebView2 Overlays & Tray Mini-Panel (`NaSeqMen.Host` / `NaSeqMen.Nodes.Controls`):**
+  - Added multi-window `Overlay Panel` (`controls.overlay-panel`) with URI view parameters, editable CSS Grid layout (teardrop gap insert pins, outer empty-track delete, Chrome-style track editor supporting all standard CSS units), and `PerMonitorV2` DPI scaling.
+  - Updated the system tray icon to open the editor on double-click and show a hover-stable visual mini-panel on single-click with bring-to-front + ON/OFF switches.
+  - Added square non-event `PortDataType.Ui` sockets (`__ui`), separated topbar global settings, and added a draggable corner-snapping canvas zoom HUD.
+- **`NaTagBus` & Bidirectional OBS v5 Sync (`NaSeqMen.Core` / `NaSeqMen.Nodes.Obs` / `NaSeqMen.Nodes.Controls`):**
+  - Switched `NaSeqMen.Core` to the standalone `NaTagBus` package with hierarchical MQTT-style tags and hybrid CBOR codec (`TagFrame`).
+  - Wired bidirectional OBS Studio v5 synchronization across `Virtual Slider`, `Virtual Button`, and a 3-zone dB `VU Meter` with a target setpoint port, outside pointer, and universal source autocomplete.
+- **Desktop AI Chat Ecosystem (`NaSeqMen.Nodes.Codex` / `NaSeqMen.Nodes.Antigravity`):**
+  - Added proactive process presence detection, N/N-1 SQLite schema versioning, Unity-style hot-reloadable C# `rulesScript`, and MCP configuration tools for `Codex Chats` and `Antigravity Chats`.
+  - Added the universal **`External Chat Agent`** node (`desktop.chat-agent`, `schemaVersion: 1`) over WebSocket/HTTP with optional `runtime.json` discovery, Bearer auth, `?activeOnly=true`, `open`/`stop` commands, and dynamic multi-source support across `Desktop Chat Inbox`, `Chat Panel Monitor`, and the web widget.
+  - Added the virtual **`Chat Panel Monitor`** (`desktop.chat-panel`) widget for live 4-state chat tracking alongside hardware decks.
+- **`NaFlexDeck` Panel Reliability (`NaSeqMen.Nodes.NaFlexDeck` / `NaSeqMen.Host`):**
+  - Renamed `NaSDeck` references to `NaFlexDeck`.
+  - Added WebSocket `KeepAliveInterval = 15s` / `KeepAliveTimeout = 10s`, graceful `CloseOutputAsync` before `Abort()`, `POST /api/host/shutdown`, `maxNotifications` cap (default `80`) with coalescing and deduplication, suppressed offline passive error spam, and added explicit `503 -> naflexdeck.busy` status.
+- **Unified Canonical Data Path & Documentation:**
+  - Removed implicit `..\..\local\workspace-v2.json` auto-capture from `Program.cs`. Resolution is now strictly `NASEQMEN_WORKSPACE` → `<AppDir>\workspace.json` (`portable.mode`) → `%APPDATA%\NaSeqMen\workspace.json`.
+  - Aligned documentation across the repository with the NaBrIks bilingual EN/RU standard and expanded automated test coverage to **56 tests**.
+
 ## 0.1.1
 
 System-wide USB/device hot-plug detection and automatic **Interception** recovery without redeploying flows.

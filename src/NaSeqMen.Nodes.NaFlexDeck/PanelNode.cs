@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.WebSockets;
 using System.Text.Json;
 using NaSeqMen.Core.Messages;
 using NaSeqMen.Core.Nodes;
@@ -43,7 +45,15 @@ public sealed class PanelNode : NodeBase
             new() { Key = "endpoint", Label = "Panel WebSocket URL", Placeholder = "ws://192.0.2.20:8765/ws" },
             new() { Key = "tokenEnv", Label = "Token environment variable", DefaultValue = "NAFLEXDECK_TOKEN" },
             new() { Key = "deviceId", Label = "Expected device ID" },
-            new() { Key = "profiles", Label = "Application profiles", Placeholder = "studio,desk" }
+            new() { Key = "profiles", Label = "Application profiles", Placeholder = "studio,desk" },
+            new()
+            {
+                Key = "maxNotifications",
+                Label = "Max notifications",
+                Kind = ParameterKind.Number,
+                DefaultValue = 80,
+                Description = "Maximum number of sorted chats sent to the panel per update (10..500)."
+            }
         ]
     };
 
@@ -52,6 +62,11 @@ public sealed class PanelNode : NodeBase
     private volatile PanelConnection? _connection;
     private string _deviceId = "";
     private HashSet<string> _profiles = [];
+    private int _maxNotifications = 80;
+    private long _notificationsVersion;
+    private long _sourcesVersion;
+    private readonly SemaphoreSlim _notificationsGate = new(1, 1);
+    private readonly SemaphoreSlim _sourcesGate = new(1, 1);
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
@@ -71,6 +86,7 @@ public sealed class PanelNode : NodeBase
         _deviceId = GetString("deviceId").Trim();
         _profiles = GetString("profiles").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToHashSet(StringComparer.Ordinal);
+        _maxNotifications = Math.Clamp((int)Math.Round(GetNumber("maxNotifications", 80)), 10, 500);
         _lifetime = new CancellationTokenSource();
         _loop = RunAsync(url, token, _lifetime.Token);
         return Task.CompletedTask;
@@ -94,7 +110,7 @@ public sealed class PanelNode : NodeBase
             catch (Exception) when (ct.IsCancellationRequested) { break; }
             catch (Exception error)
             {
-                Context.ReportStatus("naflexdeck.disconnected");
+                Context.ReportStatus(IsPanelBusy(error) ? "naflexdeck.busy" : "naflexdeck.disconnected");
                 await EmitAsync("error", new FlowMessage { Payload = error.Message }, ct);
             }
             finally { _connection = null; }
@@ -155,9 +171,16 @@ public sealed class PanelNode : NodeBase
     {
         var connection = _connection;
         var state = connection?.Snapshot();
+        var passive = inputPortId is "notifications" or "sources";
         try
         {
-            if (connection == null || state == null) throw new InvalidOperationException("naflexdeck.disconnected");
+            if (connection == null || state == null)
+            {
+                if (passive)
+                    return;
+
+                throw new InvalidOperationException("naflexdeck.disconnected");
+            }
             switch (inputPortId)
             {
                 case "read":
@@ -178,12 +201,32 @@ public sealed class PanelNode : NodeBase
                 case "notifications":
                     if (!_profiles.Contains(state.Profile) || !MatchesOrigin(message, connection, state))
                         throw new InvalidOperationException("naflexdeck.staleProfile");
-                    var rows = PanelProtocol.Rows(message.Payload);
-                    await connection.WriteNotificationsAsync(state, rows, ct);
+                    var parsed = PanelProtocol.Rows(message.Payload);
+                    var rows = parsed.Count > _maxNotifications
+                        ? parsed.Take(_maxNotifications).ToArray()
+                        : parsed;
+                    string[]? onlineSources = null;
                     if (state.Channels.Contains("sources") &&
                         message.Properties.TryGetValue("onlineSources", out var rawSources))
+                        onlineSources = PanelProtocol.ParseSources(rawSources, state.Channels.Contains("custom_sources", StringComparer.Ordinal));
+
+                    var notifVersion = Interlocked.Increment(ref _notificationsVersion);
+                    await _notificationsGate.WaitAsync(ct).ConfigureAwait(false);
+                    try
                     {
-                        await connection.WriteSourcesAsync(state, PanelProtocol.ParseSources(rawSources), ct);
+                        if (notifVersion != Volatile.Read(ref _notificationsVersion))
+                            return;
+
+                        if (!ReferenceEquals(_connection, connection) || !connection.IsCurrent(state.Profile, state.Generation))
+                            throw new InvalidOperationException("naflexdeck.staleProfile");
+
+                        await connection.WriteNotificationsAsync(state, rows, ct).ConfigureAwait(false);
+                        if (onlineSources is not null)
+                            await connection.WriteSourcesAsync(state, onlineSources, ct).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        _notificationsGate.Release();
                     }
                     break;
                 case "sources":
@@ -191,7 +234,23 @@ public sealed class PanelNode : NodeBase
                         throw new InvalidOperationException("naflexdeck.staleProfile");
                     if (state.Channels.Contains("sources"))
                     {
-                        await connection.WriteSourcesAsync(state, PanelProtocol.ParseSources(message.Payload), ct);
+                        var parsedSources = PanelProtocol.ParseSources(message.Payload, state.Channels.Contains("custom_sources", StringComparer.Ordinal));
+                        var srcVersion = Interlocked.Increment(ref _sourcesVersion);
+                        await _sourcesGate.WaitAsync(ct).ConfigureAwait(false);
+                        try
+                        {
+                            if (srcVersion != Volatile.Read(ref _sourcesVersion))
+                                return;
+
+                            if (!ReferenceEquals(_connection, connection) || !connection.IsCurrent(state.Profile, state.Generation))
+                                throw new InvalidOperationException("naflexdeck.staleProfile");
+
+                            await connection.WriteSourcesAsync(state, parsedSources, ct).ConfigureAwait(false);
+                        }
+                        finally
+                        {
+                            _sourcesGate.Release();
+                        }
                     }
                     break;
                 default: throw new InvalidDataException("naflexdeck.unknownPort");
@@ -201,6 +260,18 @@ public sealed class PanelNode : NodeBase
         {
             await EmitAsync("error", message.WithPayload(ex.Message), ct);
         }
+    }
+
+    private static bool IsPanelBusy(Exception error)
+    {
+        for (Exception? current = error; current != null; current = current.InnerException)
+        {
+            if (current is HttpRequestException { StatusCode: HttpStatusCode.ServiceUnavailable })
+                return true;
+            if (current is WebSocketException && current.Message.Contains("503", StringComparison.Ordinal))
+                return true;
+        }
+        return false;
     }
 
     private static bool MatchesOrigin(FlowMessage message, PanelConnection connection, PanelState state)
@@ -226,6 +297,8 @@ public sealed class PanelNode : NodeBase
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
+        if (_connection is { } activeConnection)
+            await activeConnection.CloseGracefullyAsync().ConfigureAwait(false);
         _lifetime?.Cancel();
         if (_loop != null) await _loop.WaitAsync(cancellationToken);
         _lifetime?.Dispose();

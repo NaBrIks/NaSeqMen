@@ -53,6 +53,10 @@
         },
         "profiles": {
           "label": "Профили прикладных портов"
+        },
+        "maxNotifications": {
+          "label": "Максимум уведомлений",
+          "description": "Максимум отсортированных чатов, отправляемых на пульт за одно обновление (10..500)."
         }
       }
     }
@@ -60,6 +64,7 @@
   "statuses": {
     "naflexdeck.invalidEndpoint": "Укажите WebSocket-адрес пульта",
     "naflexdeck.tokenRequired": "Токен пульта отсутствует в окружении NaSeqMen",
+    "naflexdeck.busy": "Пульт занят (503: слот WebSocket ещё не освобождён)",
     "naflexdeck.disconnected": "Нет связи с пультом"
   }
 }

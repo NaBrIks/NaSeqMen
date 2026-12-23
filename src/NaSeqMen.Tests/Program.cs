@@ -22,6 +22,8 @@ internal static class Program
             ("ScriptingAndControlsTests", ScriptingAndControlsTests.GetTests()),
             ("PluginLoaderTests", PluginLoaderTests.GetTests()),
             ("NodeLocalizationTests", NodeLocalizationTests.GetTests()),
+            ("NaFlexDeckPanelTests", NaFlexDeckPanelTests.GetTests()),
+            ("ExternalChatAgentTests", ExternalChatAgentTests.GetTests()),
         };
 
         var totalSw = Stopwatch.StartNew();

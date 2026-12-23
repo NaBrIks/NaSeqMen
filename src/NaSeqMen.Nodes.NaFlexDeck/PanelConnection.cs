@@ -13,6 +13,10 @@ internal sealed class PanelConnection : IDisposable
     private TaskCompletionSource<PanelState>? _pending;
     private int _request;
     private int _pendingOp;
+    private int _closing;
+    private int _closeAttempted;
+    private (string Profile, int Generation, Notification[] Rows)? _lastNotifications;
+    private (string Profile, int Generation, string[] Sources)? _lastSources;
     public PanelState? State { get; private set; }
     public Guid Session { get; } = Guid.NewGuid();
 
@@ -20,6 +24,8 @@ internal sealed class PanelConnection : IDisposable
     {
         _expectedDevice = expectedDevice;
         _socket.Options.SetRequestHeader("Authorization", "Bearer " + token);
+        _socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(15);
+        _socket.Options.KeepAliveTimeout = TimeSpan.FromSeconds(10);
     }
 
     public async Task RunAsync(Uri endpoint, Func<PanelConnection, object, CancellationToken, Task> publish,
@@ -43,11 +49,53 @@ internal sealed class PanelConnection : IDisposable
         }
         finally
         {
+            await CloseGracefullyAsync().ConfigureAwait(false);
             lifetime.Cancel();
             _socket.Abort();
             _events.Writer.TryComplete();
             await Task.WhenAll(receiver, dispatcher).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             ClearPending();
+        }
+    }
+
+    public async Task CloseGracefullyAsync()
+    {
+        Volatile.Write(ref _closing, 1);
+        if (Interlocked.Exchange(ref _closeAttempted, 1) != 0)
+            return;
+
+        if (_socket.State is not (WebSocketState.Open or WebSocketState.CloseReceived))
+            return;
+
+        var acquired = false;
+        try
+        {
+            acquired = await _writer.WaitAsync(400).ConfigureAwait(false);
+        }
+        catch
+        {
+            return;
+        }
+
+        if (!acquired)
+            return;
+
+        try
+        {
+            if (_socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+            {
+                using var closeCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(750));
+                await _socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", closeCts.Token)
+                    .ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // Ignore shutdown send errors; caller falls back to Abort().
+        }
+        finally
+        {
+            _writer.Release();
         }
     }
 
@@ -149,14 +197,32 @@ internal sealed class PanelConnection : IDisposable
         await _writer.WaitAsync(ct);
         try
         {
+            if (Volatile.Read(ref _closing) != 0)
+                return;
+
+            if (_lastNotifications is { } last &&
+                last.Profile == observed.Profile &&
+                last.Generation == observed.Generation &&
+                NotificationsEqual(last.Rows, rows))
+                return;
+
+            _lastNotifications = null;
             int offset = 0;
             do
             {
+                if (Volatile.Read(ref _closing) != 0)
+                    return;
+
                 var chunk = new NotificationChunk(rows, offset);
                 await ExchangeAsync(PanelProtocol.Write, observed, null, chunk, ct);
                 offset += chunk.Count;
             }
             while (offset < rows.Count);
+
+            var snapshot = new Notification[rows.Count];
+            for (int i = 0; i < rows.Count; i++)
+                snapshot[i] = rows[i];
+            _lastNotifications = (observed.Profile, observed.Generation, snapshot);
         }
         finally { _writer.Release(); }
     }
@@ -169,7 +235,18 @@ internal sealed class PanelConnection : IDisposable
         await _writer.WaitAsync(ct);
         try
         {
+            if (Volatile.Read(ref _closing) != 0)
+                return;
+
+            if (_lastSources is { } last &&
+                last.Profile == observed.Profile &&
+                last.Generation == observed.Generation &&
+                last.Sources.AsSpan().SequenceEqual(sources as string[] ?? [.. sources]))
+                return;
+
+            _lastSources = null;
             await ExchangeSourcesAsync(observed, sources, ct);
+            _lastSources = (observed.Profile, observed.Generation, sources as string[] ?? [.. sources]);
         }
         finally
         {
@@ -177,10 +254,24 @@ internal sealed class PanelConnection : IDisposable
         }
     }
 
+    private static bool NotificationsEqual(Notification[] left, IReadOnlyList<Notification> right)
+    {
+        if (left.Length != right.Count)
+            return false;
+
+        for (int i = 0; i < left.Length; i++)
+        {
+            if (left[i] != right[i])
+                return false;
+        }
+
+        return true;
+    }
+
     private async Task ExchangeSourcesAsync(PanelState observed, IReadOnlyList<string> sources, CancellationToken ct)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromSeconds(6));
+        deadline.CancelAfter(TimeSpan.FromSeconds(12));
         var pending = new TaskCompletionSource<PanelState>(TaskCreationOptions.RunContinuationsAsynchronously);
         int id;
         lock (_gate)
@@ -216,7 +307,7 @@ internal sealed class PanelConnection : IDisposable
         NotificationChunk? chunk, CancellationToken ct)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromSeconds(6));
+        deadline.CancelAfter(TimeSpan.FromSeconds(12));
         var pending = new TaskCompletionSource<PanelState>(TaskCreationOptions.RunContinuationsAsynchronously);
         int id;
         lock (_gate)

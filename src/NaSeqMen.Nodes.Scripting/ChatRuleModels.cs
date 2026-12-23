@@ -197,11 +197,17 @@ public abstract class ChatRuleBehavior
         };
 
     public string Age(DateTimeOffset? timestamp)
+        => FormatAge(timestamp, NowUtc);
+
+    public string JoinParts(params string?[] parts)
+        => JoinPartsStatic(parts);
+
+    public static string FormatAge(DateTimeOffset? timestamp, DateTimeOffset nowUtc)
     {
         if (!timestamp.HasValue)
             return "";
 
-        var delta = NowUtc - timestamp.Value;
+        var delta = nowUtc - timestamp.Value;
         if (delta < TimeSpan.Zero)
             delta = TimeSpan.Zero;
 
@@ -215,7 +221,7 @@ public abstract class ChatRuleBehavior
         return $"{(int)delta.TotalDays}d";
     }
 
-    public string JoinParts(params string?[] parts)
+    public static string JoinPartsStatic(params string?[] parts)
         => string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!.Trim()));
 
     public virtual void Evaluate()

@@ -25,6 +25,48 @@
         }
       }
     },
+    "desktop.chat-agent": {
+      "displayName": "Внешний чат-агент",
+      "description": "Подключается по WebSocket или HTTP (с необязательным discovery через runtime.json) к любому внешнему агенту с контрактом schemaVersion 1.",
+      "ports": {
+        "read": { "label": "Прочитать список" },
+        "open": { "label": "Открыть чат" },
+        "stop": { "label": "Остановить чат" },
+        "notifications": { "label": "Уведомления" }
+      },
+      "parameters": {
+        "runtimeJsonPath": {
+          "label": "Файл обнаружения (runtime.json)",
+          "placeholder": "%LOCALAPPDATA%\\Agent\\runtime.json",
+          "description": "Необязательный путь к runtime.json, который агент создаёт при запуске (поддерживает переменные %ENV%)."
+        },
+        "wsUrl": {
+          "label": "WebSocket-адрес",
+          "description": "Прямой WebSocket-адрес, используемый при отсутствии или пустом runtime.json."
+        },
+        "httpUrl": {
+          "label": "HTTP-адрес (резервный)",
+          "description": "Необязательный REST-адрес для опроса снимков и открытия чата при недоступности WebSocket."
+        },
+        "tokenEnv": {
+          "label": "Переменная с Bearer-токеном",
+          "description": "Необязательная переменная окружения с токеном авторизации (имеет приоритет над token в runtime.json)."
+        },
+        "sourceId": {
+          "label": "Явный ID источника",
+          "placeholder": "Авто (от агента)",
+          "description": "Необязательное переопределение source.id (строчные латинские буквы, цифры, '-' или '_')."
+        },
+        "activeOnly": {
+          "label": "Только активные чаты",
+          "description": "Запрашивать только активные неспящие чаты (?activeOnly=true)."
+        },
+        "hideWhenOffline": {
+          "label": "Скрывать чаты при отключении агента",
+          "description": "Очищать выдачу при обрыве WebSocket или удалении runtime.json."
+        }
+      }
+    },
     "desktop.chat-inbox": {
       "displayName": "Общий список чатов",
       "description": "Объединяет списки чатов запущенных приложений, сортирует их по правилам C# и открывает выбранный чат в источнике.",
@@ -70,6 +112,11 @@
     "antigravity.source_unavailable": "Данные Antigravity недоступны",
     "antigravity.schema_unsupported": "Схема БД Antigravity не поддерживается",
     "antigravity.rules_compile_error": "Ошибка компиляции правил Antigravity",
+    "desktop.agent_connected": "{0} в сети",
+    "desktop.agent_offline": "{0} не в сети",
+    "desktop.agent_schema_unsupported": "Версия схемы агента не поддерживается",
+    "desktop.agent_unconfigured": "Укажите runtime.json или адрес подключения",
+    "desktop.invalid_chat_id": "Неверный ID чата",
     "desktop.sources_online": "В сети: {0}",
     "desktop.sources_offline": "Приложения чатов не запущены",
     "desktop.rules_compile_error": "Ошибка компиляции правил инбокса",

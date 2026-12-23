@@ -47,6 +47,7 @@ internal static class PanelProtocol
         {
             var part = chunk ?? throw new ArgumentNullException(nameof(chunk));
             var supportsDetails = current!.Channels.Contains("details", StringComparer.Ordinal);
+            var supportsCustomSources = current!.Channels.Contains("custom_sources", StringComparer.Ordinal);
             w.WriteTextString("channel"); w.WriteTextString("notifications");
             w.WriteTextString("offset"); w.WriteInt32(part.Offset);
             w.WriteTextString("total"); w.WriteInt32(part.Rows.Count);
@@ -54,13 +55,16 @@ internal static class PanelProtocol
             for (int i = 0; i < part.Count; i++)
             {
                 var row = part.Rows[part.Offset + i];
+                var wireSource = supportsCustomSources || row.Source is ("codex" or "antigravity" or "claude")
+                    ? row.Source
+                    : "claude";
                 if (supportsDetails)
                 {
                     w.WriteStartMap(8);
                     w.WriteTextString("id"); w.WriteTextString(row.Id);
                     w.WriteTextString("title"); w.WriteTextString(row.Title);
                     w.WriteTextString("state"); w.WriteTextString(row.State);
-                    w.WriteTextString("source"); w.WriteTextString(row.Source);
+                    w.WriteTextString("source"); w.WriteTextString(wireSource);
                     w.WriteTextString("model"); w.WriteTextString(row.Model);
                     w.WriteTextString("reasoningEffort"); w.WriteTextString(row.ReasoningEffort);
                     w.WriteTextString("context"); w.WriteTextString(row.Context);
@@ -76,7 +80,7 @@ internal static class PanelProtocol
                     w.WriteTextString("id"); w.WriteTextString(row.Id);
                     w.WriteTextString("title"); w.WriteTextString(row.Title);
                     w.WriteTextString("state"); w.WriteTextString(row.State);
-                    w.WriteTextString("source"); w.WriteTextString(row.Source);
+                    w.WriteTextString("source"); w.WriteTextString(wireSource);
                     w.WriteTextString("model"); w.WriteTextString(legacyModel);
                     w.WriteTextString("reasoningEffort"); w.WriteTextString(row.ReasoningEffort);
                     w.WriteEndMap();
@@ -108,7 +112,7 @@ internal static class PanelProtocol
         return w.Encode();
     }
 
-    internal static string[] ParseSources(object? raw)
+    internal static string[] ParseSources(object? raw, bool supportsCustomSources = false)
     {
         if (raw is null) return [];
 
@@ -137,8 +141,9 @@ internal static class PanelProtocol
         }
 
         return candidates
-            .Where(s => s is ("codex" or "antigravity" or "claude"))
-            .Cast<string>()
+            .Where(s => !string.IsNullOrWhiteSpace(s) && Encoding.UTF8.GetByteCount(s) <= 16 &&
+                        !s.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)))
+            .Select(s => supportsCustomSources || s is ("codex" or "antigravity" or "claude") ? s! : "claude")
             .Distinct(StringComparer.Ordinal)
             .OrderBy(s => s, StringComparer.Ordinal)
             .ToArray();
@@ -175,13 +180,12 @@ internal static class PanelProtocol
                 Field(item, "id"),
                 Field(item, "title"),
                 Field(item, "state"),
-                Field(item, "source"),
+                Field(item, "source", 16),
                 Field(item, "model", 48, allowEmpty: true),
                 Field(item, "reasoningEffort", 16, allowEmpty: true),
                 OptionalField(item, "context", 64),
                 OptionalField(item, "detail", 32));
-            if (!ids.Add(row.Id) || row.State is not ("working" or "ready" or "attention" or "read") ||
-                row.Source is not ("codex" or "antigravity" or "claude"))
+            if (!ids.Add(row.Id) || row.State is not ("working" or "ready" or "attention" or "read"))
                 throw new InvalidDataException("naflexdeck.invalidCollection");
             rows.Add(row);
         }

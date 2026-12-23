@@ -401,11 +401,21 @@ internal static class ChatPresenceAndSchemaTests
     {
         var parsedFromObj = PanelProtocol.ParseSources(JsonSerializer.SerializeToElement(new
         {
-            online = new[] { "codex", "antigravity", "codex", "unknown" }
+            online = new[] { "codex", "antigravity", "codex", "bad source" }
         }));
         Assert.Equal(2, parsedFromObj.Length, "Parsed unique valid sources count");
         Assert.Equal("antigravity", parsedFromObj[0]);
         Assert.Equal("codex", parsedFromObj[1]);
+
+        var mappedExternal = PanelProtocol.ParseSources(new[] { "spla", "codex" }, supportsCustomSources: false);
+        Assert.Equal(2, mappedExternal.Length);
+        Assert.Equal("claude", mappedExternal[0]);
+        Assert.Equal("codex", mappedExternal[1]);
+
+        var passThroughCustom = PanelProtocol.ParseSources(new[] { "spla", "codex" }, supportsCustomSources: true);
+        Assert.Equal(2, passThroughCustom.Length);
+        Assert.Equal("codex", passThroughCustom[0]);
+        Assert.Equal("spla", passThroughCustom[1]);
 
         var state = new PanelState(1, true, "", "dev-1", "desk", 2, 7, ["studio", "desk"], ["notifications", "open", "trigger", "sources"], "dark");
         var bytes = PanelProtocol.WriteSourcesCommand(42, state, parsedFromObj);

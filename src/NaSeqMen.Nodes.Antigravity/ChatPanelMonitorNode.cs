@@ -7,7 +7,12 @@ namespace NaSeqMen.Nodes.Antigravity;
 
 internal sealed class ChatPanelMonitorNode : NodeBase
 {
-    private static readonly string[] KnownSources = ["codex", "antigravity", "claude"];
+    private static readonly string[] DefaultSources = ["codex", "antigravity"];
+
+    private static bool IsValidSourceId(string? value)
+        => !string.IsNullOrWhiteSpace(value) &&
+           value.Trim() is { Length: >= 1 and <= 16 } trimmed &&
+           trimmed.All(ch => !char.IsControl(ch) && !char.IsWhiteSpace(ch));
 
     private readonly object _sync = new();
     private ChatRow[] _allRows = [];
@@ -162,7 +167,7 @@ internal sealed class ChatPanelMonitorNode : NodeBase
                 {
                     _filter = "all";
                 }
-                else if (KnownSources.Contains(source, StringComparer.Ordinal) &&
+                else if (IsValidSourceId(source) &&
                          (_onlineSources.Contains(source, StringComparer.Ordinal) ||
                           _allRows.Any(r => r.Source == source)))
                 {
@@ -220,7 +225,11 @@ internal sealed class ChatPanelMonitorNode : NodeBase
         var read = scoped.Count(r => r.State == "read");
 
         var bySource = new Dictionary<string, object>(StringComparer.Ordinal);
-        foreach (var src in KnownSources)
+        var discoveredSources = DefaultSources
+            .Concat(effectiveOnline.Concat(all.Select(r => r.Source)).OrderBy(s => s, StringComparer.Ordinal))
+            .Where(IsValidSourceId)
+            .Distinct(StringComparer.Ordinal);
+        foreach (var src in discoveredSources)
         {
             var srcRows = all.Where(r => r.Source == src).ToArray();
             bySource[src] = new
@@ -314,13 +323,13 @@ internal sealed class ChatPanelMonitorNode : NodeBase
             return null;
 
         if (raw is string[] arr)
-            return arr.Where(s => KnownSources.Contains(s, StringComparer.Ordinal)).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToArray();
+            return arr.Where(IsValidSourceId).Select(s => s.Trim()).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToArray();
 
         if (raw is IEnumerable<string> seq)
-            return seq.Where(s => KnownSources.Contains(s, StringComparer.Ordinal)).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToArray();
+            return seq.Where(IsValidSourceId).Select(s => s.Trim()).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToArray();
 
         if (raw is JsonElement { ValueKind: JsonValueKind.Array } json)
-            return json.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).Where(s => KnownSources.Contains(s, StringComparer.Ordinal)).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToArray();
+            return json.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).Where(IsValidSourceId).Select(s => s.Trim()).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToArray();
 
         return null;
     }
@@ -338,7 +347,8 @@ internal sealed class ChatPanelMonitorNode : NodeBase
             return json.EnumerateArray()
                 .Where(x => x.ValueKind == JsonValueKind.String)
                 .Select(x => x.GetString()!)
-                .Where(s => KnownSources.Contains(s, StringComparer.Ordinal))
+                .Where(IsValidSourceId)
+                .Select(s => s.Trim())
                 .Distinct(StringComparer.Ordinal)
                 .OrderBy(s => s, StringComparer.Ordinal)
                 .ToArray();

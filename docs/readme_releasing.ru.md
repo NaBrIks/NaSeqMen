@@ -54,9 +54,8 @@
 
 ### Поведение при запуске (Portable vs Installed vs Dev)
 1. **Хранение конфигурации (`workspace.json`):**
-   - Если запущено из исходников репозитория (`local/` существует рядом с `src/`) → `local/workspace-v2.json`.
-   - Иначе, если рядом с `NaSeqMen.Host.exe` лежит маркер `portable.mode` → `<AppDir>\workspace.json`.
-   - Иначе (установленная версия) → `%APPDATA%\NaSeqMen\workspace.json` (дополнительно поддерживаются `%APPDATA%\NaSeqMen\plugins\` и `%APPDATA%\NaSeqMen\locales-override\`).
+   - Если рядом с `NaSeqMen.Host.exe` лежит маркер `portable.mode` → `<AppDir>\workspace.json`.
+   - Иначе (установленная версия и запуск из исходников) → `%APPDATA%\NaSeqMen\workspace.json` (дополнительно поддерживаются `%APPDATA%\NaSeqMen\plugins\` и `%APPDATA%\NaSeqMen\locales-override\`).
 2. **Открытие редактора:**
    - При обычном запуске `NaSeqMen.Host.exe` двойным кликом автоматически открывает `http://127.0.0.1:17980` в браузере по умолчанию.
    - Ключ `--no-browser` отключает авто-открытие браузера (используется для тихого старта в системный трей / опционального автозапуска).

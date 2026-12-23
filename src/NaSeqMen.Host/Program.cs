@@ -49,15 +49,10 @@ if (Directory.Exists(userPluginsDir) &&
 }
 
 var isPortable = File.Exists(Path.Combine(AppContext.BaseDirectory, "portable.mode"));
-var repoRootLocal = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", "..", "local"));
 var workspacePath = Environment.GetEnvironmentVariable("NASEQMEN_WORKSPACE");
 if (string.IsNullOrWhiteSpace(workspacePath))
 {
-    if (Directory.Exists(repoRootLocal))
-    {
-        workspacePath = Path.Combine(repoRootLocal, "workspace-v2.json");
-    }
-    else if (isPortable)
+    if (isPortable)
     {
         workspacePath = Path.Combine(AppContext.BaseDirectory, "workspace.json");
     }
@@ -208,6 +203,12 @@ app.MapPost("/api/engine/resume", async (FlowEngine eng, CancellationToken ct) =
     await eng.ResumeAsync(ct);
     return Results.Ok(new { paused = false });
 });
+
+app.MapPost("/api/host/shutdown", (IHostApplicationLifetime lifetime) =>
+{
+    lifetime.StopApplication();
+    return Results.Ok(new { ok = true });
+}).RequireHost("127.0.0.1", "localhost");
 
 app.MapPost("/api/workspace/deploy", async (WorkspaceDocument doc, WorkspaceStore st, FlowEngine eng, CancellationToken ct) =>
 {
